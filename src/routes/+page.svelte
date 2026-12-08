@@ -385,7 +385,7 @@
   let disabledCount = $derived(totalCount - activeCount);
 </script>
 
-<svelte:window onclick={closeSidebarContextMenu} oncontextmenu={(e) => e.preventDefault()} />
+<svelte:window onclick={closeSidebarContextMenu} oncontextmenu={(e) => e.preventDefault()} onkeydown={(e) => { if (e.key === 'Escape') closeSidebarContextMenu(); }} />
 
 <DialogModal
   bind:isOpen={dialogState.isOpen}
@@ -403,7 +403,9 @@
     class="fixed z-50 w-48 rounded-md border py-1 shadow-2xl shadow-black/90 text-xs select-none backdrop-blur-md"
     style="left: {sidebarContextMenu.x}px; top: {sidebarContextMenu.y}px; background-color: var(--theme-card); border-color: var(--theme-border);"
     onclick={(e) => e.stopPropagation()}
+    onkeydown={(e) => e.stopPropagation()}
     oncontextmenu={(e) => e.preventDefault()}
+    role="presentation"
   >
     <div class="px-3 py-1.5 border-b flex items-center gap-2" style="border-color: var(--theme-border); background-color: var(--theme-surface);">
       <span class="font-mono text-[11px] font-bold truncate" style="color: var(--theme-text-primary);">

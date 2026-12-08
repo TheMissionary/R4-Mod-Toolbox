@@ -454,7 +454,7 @@
   });
 </script>
 
-<svelte:window onclick={closeContextMenu} />
+<svelte:window onclick={closeContextMenu} onkeydown={(e) => { if (e.key === 'Escape') closeContextMenu(); }} />
 
 <DialogModal
   bind:isOpen={dialogState.isOpen}
@@ -631,8 +631,10 @@
   {:else if folderContents[parentPath]}
     {#each folderContents[parentPath] as node}
       <div
-        role="group"
+        role="button"
         aria-label="File item: {node.name}"
+        tabindex="0"
+        onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openContextMenu(e as any, node, 'file'); } }}
         oncontextmenu={(e) => openContextMenu(e, node, 'file')}
         onpointerenter={() => globalSelectedPath = node.path}
         onpointerleave={() => globalSelectedPath = ''}
@@ -707,7 +709,7 @@
   {/if}
 {/snippet}
 
-<div use:watchVisibility class="flex flex-col h-full select-none" oncontextmenu={(e) => e.preventDefault()}>
+<div use:watchVisibility class="flex flex-col h-full select-none" oncontextmenu={(e) => e.preventDefault()} role="presentation">
   
   <div class="flex items-center justify-between gap-3 mb-3 shrink-0">
     <div class="flex items-center gap-3 flex-1 max-w-md">
@@ -784,10 +786,12 @@
         {@const isMultiLinkExpanded = !!expandedMultiLinks[tweak.name]}
         <div class="flex flex-col">
           <div
-            role="group"
+            role="button"
             aria-label="R6 Tweak item: {tweak.name}"
+            tabindex="0"
             use:registerModNode={tweak.name}
             onclick={() => selectedMod = tweak.name}
+            onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectedMod = tweak.name; } }}
             onpointerenter={() => globalSelectedPath = tweak.path}
             onpointerleave={() => globalSelectedPath = ''}
             data-mod-item="true"

@@ -448,7 +448,7 @@
   });
 </script>
 
-<svelte:window onclick={closeContextMenu} />
+<svelte:window onclick={closeContextMenu} onkeydown={(e) => { if (e.key === 'Escape') closeContextMenu(); }} />
 
 <DialogModal
   bind:isOpen={dialogState.isOpen}
@@ -469,6 +469,7 @@
     class="fixed z-50 w-56 rounded-md border py-1 shadow-2xl shadow-black/90 text-xs select-none backdrop-blur-md"
     style="left: {contextMenu.x}px; top: {contextMenu.y}px; background-color: var(--theme-card); border-color: var(--theme-border);"
     onclick={(e) => e.stopPropagation()}
+    onkeydown={(e) => e.stopPropagation()}
     oncontextmenu={(e) => e.preventDefault()}
     role="presentation"
   >
@@ -625,8 +626,10 @@
   {:else if folderContents[parentPath]}
     {#each folderContents[parentPath] as node}
       <div
-        role="group"
+        role="button"
         aria-label="File item: {node.name}"
+        tabindex="0"
+        onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openContextMenu(e as any, node, 'file'); } }}
         oncontextmenu={(e) => openContextMenu(e, node, 'file')}
         onpointerenter={() => globalSelectedPath = node.path}
         onpointerleave={() => globalSelectedPath = ''}
@@ -701,7 +704,7 @@
   {/if}
 {/snippet}
 
-<div use:watchVisibility class="flex flex-col h-full select-none" oncontextmenu={(e) => e.preventDefault()}>
+<div use:watchVisibility class="flex flex-col h-full select-none" oncontextmenu={(e) => e.preventDefault()} role="presentation">
   
   <div class="flex items-center justify-between gap-3 mb-3 shrink-0">
     <div class="flex items-center gap-3 flex-1 max-w-md">
@@ -760,10 +763,12 @@
         {@const isMultiLinkExpanded = !!expandedMultiLinks[plugin.name]}
         <div class="flex flex-col">
           <div
-            role="group"
+            role="button"
             aria-label="RED4ext plugin item: {plugin.name}"
+            tabindex="0"
             use:registerModNode={plugin.name}
             onclick={() => selectedMod = plugin.name}
+            onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectedMod = plugin.name; } }}
             onpointerenter={() => globalSelectedPath = plugin.path}
             onpointerleave={() => globalSelectedPath = ''}
             data-mod-item="true"

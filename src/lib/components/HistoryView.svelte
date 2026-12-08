@@ -737,7 +737,7 @@
         </div>
 
         <div class="space-y-2">
-          <label id="included-mods-label" class="text-xs font-semibold" style="color: var(--theme-text-primary);">Included Mods</label>
+          <div id="included-mods-label" class="text-xs font-semibold" style="color: var(--theme-text-primary);">Included Mods</div>
           <div aria-labelledby="included-mods-label" class="max-h-40 overflow-y-auto border rounded p-2 space-y-1" style="background-color: var(--theme-surface); border-color: var(--theme-border);">
             {#each linkDraftMembers as member}
               <div class="text-[11px] font-mono truncate flex items-center gap-2" style="color: var(--theme-text-primary);">
