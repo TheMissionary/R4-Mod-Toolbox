@@ -15,7 +15,7 @@
   } from '$lib/theme';
   import {
     RotateCcw, Check, Settings, Sun, Moon, Sparkles, Palette, FolderSearch,
-    ChevronDown, ChevronRight, Wrench, GripVertical, Folder, FileCode, LayoutGrid, FileText, Image as ImageIcon, X, Download, Layers, AlignLeft
+    ChevronDown, ChevronRight, Wrench, GripVertical, Folder, FileCode, LayoutGrid, FileText, Image as ImageIcon, X, Download, Layers, AlignLeft, Key
   } from 'lucide-svelte';
   import DialogModal from './DialogModal.svelte';
 
@@ -36,6 +36,7 @@
   let customPhotoPath = $state('');
   let customLaunchPath = $state('');
   let enableOrganizerView = $state(false);
+  let nexusApiKey = $state('');
   let isDirty = $state(false);
   
   let showAdvancedIntegrations = $state(false);
@@ -74,6 +75,7 @@
       customPhotoPath = config.customPhotoPath || '';
       customLaunchPath = config.customLaunchPath || '';
       enableOrganizerView = config.enableOrganizerView || false;
+      nexusApiKey = config.nexusApiKey || '';
     });
   });
 
@@ -254,6 +256,7 @@
     customPhotoPath = '';
     customLaunchPath = '';
     enableOrganizerView = false;
+    nexusApiKey = '';
     markDirty();
   }
 
@@ -268,6 +271,7 @@
       config.customPhotoPath = customPhotoPath.trim();
       config.customLaunchPath = customLaunchPath.trim();
       config.enableOrganizerView = enableOrganizerView;
+      config.nexusApiKey = nexusApiKey.trim();
       await saveConfigToDisk(config);
       isDirty = false;
       window.dispatchEvent(new CustomEvent('theme-updated'));
@@ -546,6 +550,29 @@
               >
                 Change...
               </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Nexus Mods Integration -->
+        <div class="rounded-xl border flex flex-col h-fit overflow-hidden" style="background-color: var(--theme-card); border-color: var(--theme-border);">
+          <div class="px-4 py-3 border-b flex items-center gap-2.5" style="background-color: var(--theme-surface); border-color: var(--theme-border);">
+            <Key class="h-4 w-4" style="color: var(--color-info);" />
+            <h3 class="text-sm font-bold uppercase tracking-wider" style="color: var(--theme-text-primary);">Nexus Mods Integration</h3>
+          </div>
+          <div class="p-5 space-y-2">
+            <p class="text-[11px] leading-tight" style="color: var(--theme-text-muted);">
+              Enter your Personal API Key to enable update tracking. You can generate this in your Nexus Mods account settings.
+            </p>
+            <div class="flex items-center gap-2 pt-1">
+              <input
+                type="password"
+                bind:value={nexusApiKey}
+                oninput={markDirty}
+                placeholder="Paste your Personal API Key here..."
+                class="flex-1 px-3 py-1.5 border rounded text-xs focus:outline-none font-mono"
+                style="background-color: var(--theme-surface); border-color: var(--theme-border); color: var(--theme-text-primary);"
+              />
             </div>
           </div>
         </div>

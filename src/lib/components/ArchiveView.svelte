@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ArchiveItem, ArchiveScanReport, XlItem, LabelsConfig, MultiLinkCluster } from '$lib/types';
+  import type { ArchiveItem, ArchiveScanReport, XlItem, LabelsConfig, MultiLinkCluster, NexusLink, CategoryLabel } from '$lib/types';
   import FolderDelimiterRow from '$lib/components/FolderDelimiterRow.svelte';
   import DialogModal from '$lib/components/DialogModal.svelte';
   import MoveFolderModal from '$lib/components/MoveFolderModal.svelte';
@@ -8,15 +8,17 @@
   import CategoryModal from '$lib/components/CategoryModal.svelte';
   import MoveCategoryModal from '$lib/components/MoveCategoryModal.svelte';
   import NoteModal from '$lib/components/NoteModal.svelte';
+  import LinkNexusModal from '$lib/components/LinkNexusModal.svelte';
   import {
     GripVertical, ChevronDown, ChevronRight, Search, X, FolderPlus, Folder, FolderOpen,
     Eye, EyeOff, AlertTriangle, HelpCircle, FileCode, Info, FolderSearch, Copy, Power,
     Check, Pencil, Trash2, MoreVertical, FolderInput, Link2, Unlink, ArrowUp, LayoutGrid,
-    ListTree, Clock, Tag, MessageSquare, Link
+    ListTree, Clock, Tag, MessageSquare, Link, Globe
   } from 'lucide-svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { revealItemInDir } from '@tauri-apps/plugin-opener';
   import { tick, untrack, onMount } from 'svelte';
+  import { loadConfigFromDisk } from '$lib/theme';
 
   let {
     archives = $bindable([]),
@@ -61,6 +63,7 @@
   let labelsConfig = $state<LabelsConfig>({ categories: [], assignments: {}, orders: {} });
   let notesConfig = $state<Record<string, string>>({});
   let multiLinks = $state<MultiLinkCluster[]>([]);
+  let nexusLinks = $state<Record<string, NexusLink>>({});
   
   let activeViewMode = $state<'load_order' | 'organizer'>('load_order');
   let showUncategorizedDrawer = $state(true);
@@ -79,6 +82,9 @@
   
   let isNoteModalOpen = $state(false);
   let targetNoteModName = $state('');
+
+  let isNexusLinkModalOpen = $state(false);
+  let targetNexusModName = $state('');
 
   let isDeleteGroupModalOpen = $state(false);
   let groupToDelete = $state<ArchiveItem | null>(null);
@@ -141,6 +147,13 @@
     unassociatedXl: XlItem | null;
     targetType: 'archive' | 'xl' | 'unassociated_xl';
   }>({ visible: false, x: 0, y: 0, archive: null, unassociatedXl: null, targetType: 'archive' });
+
+  let categoryContextMenu = $state<{
+    visible: boolean;
+    x: number;
+    y: number;
+    cat: CategoryLabel | null;
+  }>({ visible: false, x: 0, y: 0, cat: null });
 
   let copiedFeedback = $state(false);
   const modNodeMap = new Map<string, HTMLElement>();
@@ -218,6 +231,7 @@
       invoke<LabelsConfig>('load_labels_config', { gamePath }).then(res => { labelsConfig = res; }).catch(err => console.error(err));
       invoke<Record<string, string>>('load_notes_config').then(res => { notesConfig = res; }).catch(err => console.error(err));
       invoke<MultiLinkCluster[]>('load_multilinks_config').then(res => { multiLinks = res; }).catch(err => console.error(err));
+      invoke<Record<string, NexusLink>>('load_nexus_links').then(res => { nexusLinks = res; }).catch(err => console.error(err));
     }
   });
 
@@ -313,6 +327,27 @@
     if (note.trim() === '') { delete notesConfig[modName]; } else { notesConfig[modName] = note.trim(); }
     notesConfig = { ...notesConfig };
     try { await invoke('save_notes_config', { notes: notesConfig }); } catch (err) { console.error(err); }
+  }
+
+  async function handleNexusLinkConfirm(nexusId: string) {
+    if (!targetNexusModName) return;
+    const modName = targetNexusModName;
+    try {
+      const config = await loadConfigFromDisk();
+      const apiKey = config.nexusApiKey;
+      let baseline = 0;
+      if (apiKey) {
+        const results = await invoke<Record<string, number>>('check_nexus_updates', { apiKey, modIds: [nexusId] });
+        if (results[nexusId]) {
+          baseline = results[nexusId];
+        }
+      }
+      nexusLinks[modName] = { nexus_id: nexusId, baseline_timestamp: baseline };
+      nexusLinks = { ...nexusLinks };
+      await invoke('save_nexus_links', { links: nexusLinks });
+    } catch (err) {
+      console.error('Failed to save Nexus link:', err);
+    }
   }
 
   function addFolder() {
@@ -810,7 +845,7 @@
     else if (targetType === 'xl') menuHeight = 180;
     else if (targetType === 'archive') {
       const archive = target as ArchiveItem;
-      menuHeight = archive.is_delimiter ? 190 : (selectedMods.size > 0 ? 320 : 220);
+      menuHeight = archive.is_delimiter ? 190 : (selectedMods.size > 0 ? 360 : 260);
     }
     const posX = (event.clientX + menuWidth > window.innerWidth) ? (window.innerWidth - menuWidth - 10) : event.clientX;
     const posY = (event.clientY + menuHeight > window.innerHeight) ? (window.innerHeight - menuHeight - 10) : event.clientY;
@@ -1056,6 +1091,7 @@
     style="left: {contextMenu.x}px; top: {contextMenu.y}px; background-color: var(--theme-card); border-color: var(--theme-border);"
     onclick={(e) => e.stopPropagation()}
     oncontextmenu={(e) => e.preventDefault()}
+    role="presentation"
   >
     <div class="px-3 py-1.5 border-b flex items-center justify-between gap-2" style="border-color: var(--theme-border); background-color: var(--theme-surface);">
       <div class="flex items-center gap-1.5 min-w-0 flex-1">
@@ -1132,6 +1168,16 @@
         >
           <MessageSquare class="h-3.5 w-3.5" style="color: var(--color-warning);" />
           <span>{notesConfig[contextMenu.archive?.file_name || ''] ? 'Edit Note...' : 'Add Note...'}</span>
+        </button>
+
+        <button
+          type="button"
+          onclick={() => { targetNexusModName = contextMenu.archive?.file_name || ''; closeContextMenu(); isNexusLinkModalOpen = true; }}
+          class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded transition text-left cursor-pointer group hover:brightness-110"
+          style="color: var(--theme-text-primary);"
+        >
+          <Globe class="h-3.5 w-3.5" style="color: var(--color-info);" />
+          <span>{nexusLinks[contextMenu.archive?.file_name || ''] ? 'Edit Nexus Link...' : 'Link to Nexus...'}</span>
         </button>
       {/if}
 
@@ -1216,6 +1262,8 @@
           <span class="truncate">Unlink from {activeCluster.name}</span>
         </button>
       {/if}
+
+      <div class="h-px my-1 mx-1" style="background-color: color-mix(in srgb, var(--theme-border) 50%, transparent);"></div>
 
       <button
         type="button"
@@ -1934,4 +1982,11 @@
   initialNote={notesConfig[targetNoteModName] || ''}
   onConfirm={handleNoteConfirm}
   onCancel={() => isNoteModalOpen = false}
+/>
+
+<LinkNexusModal
+  bind:isOpen={isNexusLinkModalOpen}
+  modName={targetNexusModName}
+  onConfirm={handleNexusLinkConfirm}
+  onCancel={() => isNexusLinkModalOpen = false}
 />

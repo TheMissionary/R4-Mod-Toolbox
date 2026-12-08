@@ -1,13 +1,14 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import type { Red4extPluginItem, FileNode, MultiLinkCluster } from '$lib/types';
-  import { Search, X, FolderSearch, Power, Copy, Check, Folder, FileCode, ChevronDown, ChevronRight, FileEdit, MoreVertical, FolderOpen, Clock, MessageSquare, Link, Unlink, Pencil, Trash2 } from 'lucide-svelte';
+  import type { Red4extPluginItem, FileNode, MultiLinkCluster, NexusLink } from '$lib/types';
+  import { Search, X, FolderSearch, Power, Copy, Check, Folder, FileCode, ChevronDown, ChevronRight, FileEdit, MoreVertical, FolderOpen, Clock, MessageSquare, Link, Unlink, Pencil, Trash2, Globe } from 'lucide-svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { revealItemInDir } from '@tauri-apps/plugin-opener';
   import { tick } from 'svelte';
   import { loadConfigFromDisk } from '$lib/theme';
   import NoteModal from '$lib/components/NoteModal.svelte';
   import DialogModal from '$lib/components/DialogModal.svelte';
+  import LinkNexusModal from '$lib/components/LinkNexusModal.svelte';
 
   let {
     plugins = $bindable([]),
@@ -46,10 +47,14 @@
 
   let notesConfig = $state<Record<string, string>>({});
   let multiLinks = $state<MultiLinkCluster[]>([]);
+  let nexusLinks = $state<Record<string, NexusLink>>({});
   let expandedMultiLinks = $state<Record<string, boolean>>({});
 
   let isNoteModalOpen = $state(false);
   let targetNoteModName = $state('');
+
+  let isNexusLinkModalOpen = $state(false);
+  let targetNexusModName = $state('');
 
   let dialogState = $state<{
     isOpen: boolean; title: string; message: string; mode: 'prompt' | 'confirm';
@@ -100,6 +105,9 @@
       invoke<MultiLinkCluster[]>('load_multilinks_config').then(res => {
         multiLinks = res;
       }).catch(err => console.error('Failed to load multilinks config:', err));
+      invoke<Record<string, NexusLink>>('load_nexus_links').then(res => {
+        nexusLinks = res;
+      }).catch(err => console.error('Failed to load nexus links:', err));
     }
   });
 
@@ -266,7 +274,7 @@
     copiedFeedback = false;
 
     const menuWidth = 230;
-    const menuHeight = 200;
+    const menuHeight = 240;
     const posX = (event.clientX + menuWidth > window.innerWidth) ? (window.innerWidth - menuWidth - 10) : event.clientX;
     const posY = (event.clientY + menuHeight > window.innerHeight) ? (window.innerHeight - menuHeight - 10) : event.clientY;
 
@@ -354,6 +362,27 @@
       await invoke('save_notes_config', { notes: notesConfig });
     } catch (err) {
       console.error('Failed to save notes:', err);
+    }
+  }
+
+  async function handleNexusLinkConfirm(nexusId: string) {
+    if (!targetNexusModName) return;
+    const modName = targetNexusModName;
+    try {
+      const config = await loadConfigFromDisk();
+      const apiKey = config.nexusApiKey;
+      let baseline = 0;
+      if (apiKey) {
+        const results = await invoke<Record<string, number>>('check_nexus_updates', { apiKey, modIds: [nexusId] });
+        if (results[nexusId]) {
+          baseline = results[nexusId];
+        }
+      }
+      nexusLinks[modName] = { nexus_id: nexusId, baseline_timestamp: baseline };
+      nexusLinks = { ...nexusLinks };
+      await invoke('save_nexus_links', { links: nexusLinks });
+    } catch (err) {
+      console.error('Failed to save Nexus link:', err);
     }
   }
 
@@ -534,6 +563,20 @@
       >
         <MessageSquare class="h-3.5 w-3.5" style="color: var(--color-warning);" />
         <span>{notesConfig[(contextMenu.targetType === 'plugin' ? contextMenu.plugin?.name : contextMenu.fileNode?.name) || ''] ? 'Edit Note...' : 'Add Note...'}</span>
+      </button>
+
+      <button
+        type="button"
+        onclick={() => { 
+          targetNexusModName = (contextMenu.targetType === 'plugin' ? contextMenu.plugin?.name : contextMenu.fileNode?.name) || ''; 
+          closeContextMenu(); 
+          isNexusLinkModalOpen = true; 
+        }}
+        class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded transition text-left cursor-pointer group hover:brightness-110"
+        style="color: var(--theme-text-primary);"
+      >
+        <Globe class="h-3.5 w-3.5" style="color: var(--color-info);" />
+        <span>{nexusLinks[(contextMenu.targetType === 'plugin' ? contextMenu.plugin?.name : contextMenu.fileNode?.name) || ''] ? 'Edit Nexus Link...' : 'Link to Nexus...'}</span>
       </button>
 
       {#if activeCluster}
@@ -896,4 +939,11 @@
   initialNote={notesConfig[targetNoteModName] || ''}
   onConfirm={handleNoteConfirm}
   onCancel={() => isNoteModalOpen = false}
+/>
+
+<LinkNexusModal
+  bind:isOpen={isNexusLinkModalOpen}
+  modName={targetNexusModName}
+  onConfirm={handleNexusLinkConfirm}
+  onCancel={() => isNexusLinkModalOpen = false}
 />

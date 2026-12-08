@@ -115,6 +115,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   enableOrganizerView: false,
   showCategoryLabelsInLoadOrder: true,
   organizerColumns: 'auto',
+  nexusApiKey: '',
   theme: DEFAULT_THEME_SETTINGS
 };
 

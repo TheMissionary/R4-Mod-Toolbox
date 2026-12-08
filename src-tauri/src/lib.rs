@@ -137,6 +137,8 @@ pub struct AppConfig {
     pub show_category_labels_in_load_order: Option<bool>,
     #[serde(default)]
     pub organizer_columns: Option<String>,
+    #[serde(default)]
+    pub nexus_api_key: Option<String>,
     pub theme: ThemeConfig,
 }
 
@@ -159,6 +161,7 @@ impl Default for AppConfig {
             enable_organizer_view: Some(false),
             show_category_labels_in_load_order: Some(true),
             organizer_columns: Some("auto".to_string()),
+            nexus_api_key: None,
             theme: ThemeConfig::default(),
         }
     }
@@ -175,6 +178,12 @@ pub struct MultiLinkCluster {
     pub id: String,
     pub name: String,
     pub members: Vec<MultiLinkMember>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct NexusLink {
+    pub nexus_id: String,
+    pub baseline_timestamp: u64,
 }
 
 fn get_app_config_path() -> PathBuf {
@@ -214,6 +223,16 @@ fn get_multilinks_path() -> PathBuf {
         PathBuf::from(userprofile).join("AppData").join("Roaming").join("r4-mod-toolbox").join("r4_multilinks.json")
     } else {
         PathBuf::from("r4_multilinks.json")
+    }
+}
+
+fn get_nexus_links_path() -> PathBuf {
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        PathBuf::from(appdata).join("r4-mod-toolbox").join("r4_nexus_links.json")
+    } else if let Ok(userprofile) = std::env::var("USERPROFILE") {
+        PathBuf::from(userprofile).join("AppData").join("Roaming").join("r4-mod-toolbox").join("r4_nexus_links.json")
+    } else {
+        PathBuf::from("r4_nexus_links.json")
     }
 }
 
@@ -431,6 +450,59 @@ fn save_multilinks_config(clusters: Vec<MultiLinkCluster>) -> Result<(), String>
     let serialized = serde_json::to_string_pretty(&clusters).map_err(|e| e.to_string())?;
     fs::write(&path, serialized).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[tauri::command]
+fn load_nexus_links() -> Result<std::collections::HashMap<String, NexusLink>, String> {
+    let path = get_nexus_links_path();
+    if path.exists() {
+        if let Ok(content) = fs::read_to_string(&path) {
+            if let Ok(links) = serde_json::from_str(&content) {
+                return Ok(links);
+            }
+        }
+    }
+    Ok(std::collections::HashMap::new())
+}
+
+#[tauri::command]
+fn save_nexus_links(links: std::collections::HashMap<String, NexusLink>) -> Result<(), String> {
+    let path = get_nexus_links_path();
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let serialized = serde_json::to_string_pretty(&links).map_err(|e| e.to_string())?;
+    fs::write(&path, serialized).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[derive(Deserialize)]
+struct NexusModResponse {
+    updated_timestamp: u64,
+}
+
+#[tauri::command]
+async fn check_nexus_updates(api_key: String, mod_ids: Vec<String>) -> Result<std::collections::HashMap<String, u64>, String> {
+    let client = reqwest::Client::new();
+    let mut results = std::collections::HashMap::new();
+
+    for id in mod_ids {
+        let url = format!("https://api.nexusmods.com/v1/games/cyberpunk2077/mods/{}.json", id);
+        let res = client.get(&url)
+            .header("apikey", &api_key)
+            .header("accept", "application/json")
+            .send()
+            .await;
+
+        if let Ok(response) = res {
+            if response.status().is_success() {
+                if let Ok(data) = response.json::<NexusModResponse>().await {
+                    results.insert(id, data.updated_timestamp);
+                }
+            }
+        }
+    }
+    Ok(results)
 }
 
 fn resolve_game_root(candidate: &Path) -> Option<PathBuf> {
@@ -764,7 +836,7 @@ fn is_valid_mod_event(event: &notify::Event) -> bool {
                         "r4_loadorder.txt", "modlist.txt", "r4_labels.json", 
                         "modcategories.json", "modxl_associations.json", 
                         "mod_history.json", "r4_notes.json", "config.json",
-                        "r4_multilinks.json"
+                        "r4_multilinks.json", "r4_nexus_links.json"
                     ];
                     if ignored_names.contains(&name) {
                         continue;
@@ -1541,6 +1613,9 @@ pub fn run() {
             save_notes_config,
             load_multilinks_config,
             save_multilinks_config,
+            load_nexus_links,
+            save_nexus_links,
+            check_nexus_updates,
             validate_and_resolve_game_path,
             scan_game_directory,
             get_archive_details,

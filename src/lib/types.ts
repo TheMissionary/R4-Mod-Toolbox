@@ -191,6 +191,7 @@ export interface AppConfig {
   enableOrganizerView?: boolean;
   showCategoryLabelsInLoadOrder?: boolean;
   organizerColumns?: 'auto' | '1' | '2' | '3';
+  nexusApiKey?: string;
   theme: ThemeSettings;
 }
 
@@ -203,4 +204,9 @@ export interface MultiLinkCluster {
   id: string;
   name: string;
   members: MultiLinkMember[];
+}
+
+export interface NexusLink {
+  nexus_id: string;
+  baseline_timestamp: number;
 }
