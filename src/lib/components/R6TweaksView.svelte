@@ -1,16 +1,18 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import type { R6TweaksItem, FileNode, MultiLinkCluster } from '$lib/types';
-  import { Search, X, FolderSearch, Power, Copy, Check, Folder, FileCode, ChevronDown, ChevronRight, FileEdit, MoreVertical, FolderOpen, EyeOff, Clock, MessageSquare, Link, Unlink } from 'lucide-svelte';
+  import { Search, X, FolderSearch, Power, Copy, Check, Folder, FileCode, ChevronDown, ChevronRight, FileEdit, MoreVertical, FolderOpen, EyeOff, Clock, MessageSquare, Link, Unlink, Pencil, Trash2 } from 'lucide-svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { revealItemInDir } from '@tauri-apps/plugin-opener';
   import { tick } from 'svelte';
   import { loadConfigFromDisk, isModNew } from '$lib/theme';
   import NoteModal from '$lib/components/NoteModal.svelte';
+  import DialogModal from '$lib/components/DialogModal.svelte';
 
   let {
     tweaks = $bindable([]),
     gamePath = '',
+    onScanRequested,
     onStateChanged,
     targetHighlightMod = null,
     newModsHours = $bindable(6),
@@ -23,6 +25,7 @@
   }: {
     tweaks: R6TweaksItem[];
     gamePath: string;
+    onScanRequested?: () => void;
     onStateChanged?: () => void;
     targetHighlightMod?: string | null;
     newModsHours?: number;
@@ -53,6 +56,12 @@
 
   let isNoteModalOpen = $state(false);
   let targetNoteModName = $state('');
+
+  let dialogState = $state<{
+    isOpen: boolean; title: string; message: string; mode: 'prompt' | 'confirm';
+    initialValue: string; confirmText: string; isDanger: boolean;
+    onConfirm: (val: string) => void;
+  }>({ isOpen: false, title: '', message: '', mode: 'confirm', initialValue: '', confirmText: 'OK', isDanger: false, onConfirm: () => {} });
 
   let contextMenu = $state<{
     visible: boolean;
@@ -198,16 +207,22 @@
 
     (async () => {
       try {
-        await invoke('toggle_plugin_state', {
-          gamePath,
-          modType: 'r6tweaks',
-          modName: tweak.name,
-          enable: nextState
-        });
+        const cluster = getClusterForMod(tweak.name);
+        if (cluster) {
+          await invoke('toggle_multilink_cluster', { gamePath, cluster, enable: nextState });
+        } else {
+          await invoke('toggle_plugin_state', {
+            gamePath,
+            modType: 'r6tweaks',
+            modName: tweak.name,
+            enable: nextState
+          });
+        }
         
         if (toggleDebounceTimer) clearTimeout(toggleDebounceTimer);
         toggleDebounceTimer = window.setTimeout(() => {
           if (onStateChanged) onStateChanged();
+          if (cluster && onScanRequested) onScanRequested();
         }, 600);
       } catch (err) {
         console.error(`Failed to toggle R6 Tweak ${tweak.name}:`, err);
@@ -368,6 +383,35 @@
     closeContextMenu();
   }
 
+  function promptRenameCluster(cluster: MultiLinkCluster) {
+    dialogState = {
+      isOpen: true, title: 'Rename Cluster', message: 'Enter a new name for this Multi-Link cluster:',
+      mode: 'prompt', initialValue: cluster.name, confirmText: 'Rename', isDanger: false,
+      onConfirm: async (newName: string) => {
+        dialogState.isOpen = false;
+        if (!newName.trim() || newName.trim() === cluster.name) return;
+        const idx = multiLinks.findIndex(c => c.id === cluster.id);
+        if (idx !== -1) {
+          multiLinks[idx].name = newName.trim();
+          multiLinks = [...multiLinks];
+          try { await invoke('save_multilinks_config', { clusters: multiLinks }); } catch (e) { console.error(e); }
+        }
+      }
+    };
+  }
+
+  function promptDissolveCluster(cluster: MultiLinkCluster) {
+    dialogState = {
+      isOpen: true, title: 'Dissolve Cluster', message: `Are you sure you want to dissolve the "${cluster.name}" cluster? The mods will remain installed but will no longer toggle together.`,
+      mode: 'confirm', initialValue: '', confirmText: 'Dissolve', isDanger: true,
+      onConfirm: async () => {
+        dialogState.isOpen = false;
+        multiLinks = multiLinks.filter(c => c.id !== cluster.id);
+        try { await invoke('save_multilinks_config', { clusters: multiLinks }); } catch (e) { console.error(e); }
+      }
+    };
+  }
+
   let filteredTweaks = $derived.by(() => {
     let arr = tweaks;
     if (hideDisabled) {
@@ -382,6 +426,18 @@
 </script>
 
 <svelte:window onclick={closeContextMenu} />
+
+<DialogModal
+  bind:isOpen={dialogState.isOpen}
+  title={dialogState.title}
+  message={dialogState.message}
+  mode={dialogState.mode}
+  initialValue={dialogState.initialValue}
+  confirmText={dialogState.confirmText}
+  isDanger={dialogState.isDanger}
+  onConfirm={dialogState.onConfirm}
+  onCancel={() => dialogState.isOpen = false}
+/>
 
 <!-- Custom Context Menu -->
 {#if contextMenu.visible && (contextMenu.tweak || contextMenu.fileNode)}
@@ -837,8 +893,18 @@
           {#if isMultiLinkExpanded && activeCluster}
             <div class="px-4 py-2 border-t space-y-2 text-xs" style="border-color: color-mix(in srgb, var(--theme-border) 60%, transparent); background-color: color-mix(in srgb, var(--theme-card) 30%, transparent);">
               <div>
-                <span class="text-[10px] font-semibold uppercase tracking-wider" style="color: var(--color-warning);">Multi-Link Cluster: {activeCluster.name}</span>
-                <div class="mt-1 flex flex-wrap gap-1">
+                <div class="flex items-center justify-between mb-1.5">
+                  <span class="text-[10px] font-semibold uppercase tracking-wider" style="color: var(--color-warning);">Multi-Link Cluster: {activeCluster.name}</span>
+                  <div class="flex items-center gap-1">
+                    <button type="button" onclick={(e) => { e.stopPropagation(); promptRenameCluster(activeCluster); }} class="p-1 rounded hover:bg-[var(--theme-surface)] transition-colors cursor-pointer" title="Rename Cluster">
+                      <Pencil class="h-3 w-3" style="color: var(--theme-text-muted);" />
+                    </button>
+                    <button type="button" onclick={(e) => { e.stopPropagation(); promptDissolveCluster(activeCluster); }} class="p-1 rounded hover:bg-[color-mix(in_srgb,var(--color-danger)_15%,transparent)] transition-colors cursor-pointer" title="Dissolve Cluster">
+                      <Trash2 class="h-3 w-3" style="color: var(--color-danger);" />
+                    </button>
+                  </div>
+                </div>
+                <div class="flex flex-wrap gap-1">
                   {#each activeCluster.members as member}
                     <button type="button" onclick={(e) => { e.stopPropagation(); if(onRouteToHistory) onRouteToHistory(member.name); }} class="px-1.5 py-0.2 rounded border text-[10px] font-mono cursor-pointer hover:brightness-125 transition-all" style="background-color: color-mix(in srgb, var(--color-warning) 15%, transparent); border-color: color-mix(in srgb, var(--color-warning) 40%, transparent); color: var(--color-warning);" title="Jump to mod">
                       {member.name}

@@ -673,6 +673,7 @@
         <CetView
           bind:plugins={cetPlugins}
           {gamePath}
+          onScanRequested={refreshAll}
           onStateChanged={refreshCountsOnly}
           {targetHighlightMod}
           onRouteToHistory={handleNavigateToHistory}
@@ -686,6 +687,7 @@
         <Red4extView
           bind:plugins={red4extPlugins}
           {gamePath}
+          onScanRequested={refreshAll}
           onStateChanged={refreshCountsOnly}
           {targetHighlightMod}
           onRouteToHistory={handleNavigateToHistory}
@@ -699,6 +701,7 @@
         <RedscriptView
           bind:packages={redscriptPackages}
           {gamePath}
+          onScanRequested={refreshAll}
           onStateChanged={refreshCountsOnly}
           {targetHighlightMod}
           onRouteToHistory={handleNavigateToHistory}
@@ -712,6 +715,7 @@
         <R6TweaksView
           bind:tweaks={r6tweaks}
           {gamePath}
+          onScanRequested={refreshAll}
           onStateChanged={refreshCountsOnly}
           {targetHighlightMod}
           onRouteToHistory={handleNavigateToHistory}
@@ -728,6 +732,7 @@
           bind:newModsHours
           {targetHighlightMod}
           onNavigateToMod={handleNavigateToMod}
+          onScanRequested={refreshAll}
           {currentTab}
           {scanResult}
         />

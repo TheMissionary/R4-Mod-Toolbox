@@ -6,15 +6,18 @@
   import {
     FolderSearch, ExternalLink, Copy, Check, Search, X,
     Archive, Cpu, Puzzle, FileCode2, Sliders, Power, ArrowDown, ArrowUp, Clock, ChevronDown,
-    Link, Unlink, MessageSquare, MoreVertical, ChevronRight, Calendar
+    Link, Unlink, MessageSquare, MoreVertical, ChevronRight, Calendar, Plus, Pencil, Trash2
   } from 'lucide-svelte';
   import NoteModal from '$lib/components/NoteModal.svelte';
+  import DialogModal from '$lib/components/DialogModal.svelte';
+  import AddToMultiLinkModal from '$lib/components/AddToMultiLinkModal.svelte';
 
   let {
     gamePath = '',
     newModsHours = $bindable(6),
     targetHighlightMod = null,
     onNavigateToMod,
+    onScanRequested,
     currentTab = 'history',
     scanResult = null
   }: {
@@ -22,6 +25,7 @@
     newModsHours?: number;
     targetHighlightMod?: string | null;
     onNavigateToMod: (tab: string, modName: string) => void;
+    onScanRequested?: () => void;
     currentTab?: string;
     scanResult?: ScanResult | null;
   } = $props();
@@ -61,8 +65,15 @@
 
   // Multi-Link Modal State
   let isLinkModalOpen = $state(false);
+  let isAddToLinkModalOpen = $state(false);
   let linkDraftName = $state('');
   let linkDraftMembers = $state<LedgerEntry[]>([]);
+
+  let dialogState = $state<{
+    isOpen: boolean; title: string; message: string; mode: 'prompt' | 'confirm';
+    initialValue: string; confirmText: string; isDanger: boolean;
+    onConfirm: (val: string) => void;
+  }>({ isOpen: false, title: '', message: '', mode: 'confirm', initialValue: '', confirmText: 'OK', isDanger: false, onConfirm: () => {} });
 
   const MOD_TYPE_LABELS: Record<string, string> = {
     'archive': 'Archive',
@@ -243,6 +254,7 @@
           }
           return m;
         });
+        if (onScanRequested) onScanRequested();
       } catch (err) {
         console.error(err);
       }
@@ -255,6 +267,7 @@
         } else {
           await invoke('toggle_plugin_state', { gamePath, modType: entry.mod_type, modName: entry.name, enable: nextState });
         }
+        if (onScanRequested) onScanRequested();
       } catch (err) {
         console.error(err);
         entry.enabled = !nextState;
@@ -276,7 +289,7 @@
     }
 
     const menuWidth = 200;
-    const menuHeight = selectedMods.size > 1 ? 200 : 160;
+    const menuHeight = selectedMods.size > 0 ? 240 : 160;
     const posX = (event.clientX + menuWidth > window.innerWidth) ? (window.innerWidth - menuWidth - 10) : event.clientX;
     const posY = (event.clientY + menuHeight > window.innerHeight) ? (window.innerHeight - menuHeight - 10) : event.clientY;
     contextMenu = { visible: true, x: posX, y: posY, entry };
@@ -303,13 +316,19 @@
       
       for (const item of itemsToToggle) {
         try {
-          if (item.mod_type === 'archive') {
-            await invoke('toggle_mod_state', { gamePath, modName: item.name, enable: targetState });
+          const cluster = getClusterForMod(item.name);
+          if (cluster) {
+            await invoke('toggle_multilink_cluster', { gamePath, cluster, enable: targetState });
           } else {
-            await invoke('toggle_plugin_state', { gamePath, modType: item.mod_type, modName: item.name, enable: targetState });
+            if (item.mod_type === 'archive') {
+              await invoke('toggle_mod_state', { gamePath, modName: item.name, enable: targetState });
+            } else {
+              await invoke('toggle_plugin_state', { gamePath, modType: item.mod_type, modName: item.name, enable: targetState });
+            }
           }
         } catch (err) { console.error(err); }
       }
+      if (onScanRequested) onScanRequested();
     } else {
       handleToggle(contextMenu.entry);
     }
@@ -373,6 +392,17 @@
     closeContextMenu();
   }
 
+  function openAddToLinkModalFromSelection() {
+    const selected = displayMods.filter(m => selectedMods.has(m.path));
+    linkDraftMembers = selected;
+    if (linkDraftMembers.length === 0) {
+      closeContextMenu();
+      return;
+    }
+    isAddToLinkModalOpen = true;
+    closeContextMenu();
+  }
+
   async function confirmMultiLink() {
     if (!linkDraftName.trim() || linkDraftMembers.length < 2) return;
     const newCluster: MultiLinkCluster = {
@@ -385,6 +415,64 @@
       await invoke('save_multilinks_config', { clusters: multiLinks });
     } catch (e) { console.error(e); }
     isLinkModalOpen = false;
+    selectedMods.clear();
+  }
+
+  async function confirmAddToCluster(clusterId: string) {
+    const clusterIdx = multiLinks.findIndex(c => c.id === clusterId);
+    if (clusterIdx === -1) return;
+    
+    let targetCluster = multiLinks[clusterIdx];
+    
+    const firstMemberName = targetCluster.members[0]?.name;
+    const firstMember = recentMods.find(m => m.name === firstMemberName);
+    const targetState = firstMember ? !!firstMember.enabled : true;
+
+    const newMembers = linkDraftMembers.filter(m => !targetCluster.members.some(cm => cm.name === m.name));
+    if (newMembers.length === 0) {
+      isAddToLinkModalOpen = false;
+      return;
+    }
+
+    let updatedLinks = multiLinks.map(c => {
+      if (c.id === clusterId) return c;
+      const filtered = c.members.filter(cm => !newMembers.some(nm => nm.name === cm.name));
+      return { ...c, members: filtered };
+    }).filter(c => c.members.length >= 2 || c.id === clusterId);
+
+    const finalTarget = updatedLinks.find(c => c.id === clusterId)!;
+    finalTarget.members.push(...newMembers.map(m => ({ mod_type: m.mod_type, name: m.name })));
+
+    multiLinks = updatedLinks;
+    
+    try {
+      await invoke('save_multilinks_config', { clusters: multiLinks });
+      
+      let syncNeeded = false;
+      for (const nm of newMembers) {
+        if (nm.enabled !== targetState) {
+          syncNeeded = true;
+          if (nm.mod_type === 'archive') {
+            await invoke('toggle_mod_state', { gamePath, modName: nm.name, enable: targetState });
+          } else {
+            await invoke('toggle_plugin_state', { gamePath, modType: nm.mod_type, modName: nm.name, enable: targetState });
+          }
+        }
+      }
+      
+      if (syncNeeded && onScanRequested) {
+        onScanRequested();
+      } else {
+        recentMods = recentMods.map(m => {
+          if (newMembers.some(nm => nm.name === m.name)) {
+            return { ...m, enabled: targetState };
+          }
+          return m;
+        });
+      }
+    } catch (e) { console.error(e); }
+    
+    isAddToLinkModalOpen = false;
     selectedMods.clear();
   }
 
@@ -408,6 +496,35 @@
     closeContextMenu();
   }
 
+  function promptRenameCluster(cluster: MultiLinkCluster) {
+    dialogState = {
+      isOpen: true, title: 'Rename Cluster', message: 'Enter a new name for this Multi-Link cluster:',
+      mode: 'prompt', initialValue: cluster.name, confirmText: 'Rename', isDanger: false,
+      onConfirm: async (newName: string) => {
+        dialogState.isOpen = false;
+        if (!newName.trim() || newName.trim() === cluster.name) return;
+        const idx = multiLinks.findIndex(c => c.id === cluster.id);
+        if (idx !== -1) {
+          multiLinks[idx].name = newName.trim();
+          multiLinks = [...multiLinks];
+          try { await invoke('save_multilinks_config', { clusters: multiLinks }); } catch (e) { console.error(e); }
+        }
+      }
+    };
+  }
+
+  function promptDissolveCluster(cluster: MultiLinkCluster) {
+    dialogState = {
+      isOpen: true, title: 'Dissolve Cluster', message: `Are you sure you want to dissolve the "${cluster.name}" cluster? The mods will remain installed but will no longer toggle together.`,
+      mode: 'confirm', initialValue: '', confirmText: 'Dissolve', isDanger: true,
+      onConfirm: async () => {
+        dialogState.isOpen = false;
+        multiLinks = multiLinks.filter(c => c.id !== cluster.id);
+        try { await invoke('save_multilinks_config', { clusters: multiLinks }); } catch (e) { console.error(e); }
+      }
+    };
+  }
+
   function handleSort(column: 'name' | 'mod_type' | 'first_seen' | 'os_created' | 'os_modified') {
     if (sortBy === column) {
       sortDesc = !sortDesc;
@@ -421,6 +538,25 @@
 <svelte:window 
   onclick={() => { closeContextMenu(); }} 
   oncontextmenu={(e) => e.preventDefault()} 
+/>
+
+<DialogModal
+  bind:isOpen={dialogState.isOpen}
+  title={dialogState.title}
+  message={dialogState.message}
+  mode={dialogState.mode}
+  initialValue={dialogState.initialValue}
+  confirmText={dialogState.confirmText}
+  isDanger={dialogState.isDanger}
+  onConfirm={dialogState.onConfirm}
+  onCancel={() => dialogState.isOpen = false}
+/>
+
+<AddToMultiLinkModal
+  bind:isOpen={isAddToLinkModalOpen}
+  clusters={multiLinks}
+  onConfirm={confirmAddToCluster}
+  onCancel={() => isAddToLinkModalOpen = false}
 />
 
 <!-- Context Menu -->
@@ -504,7 +640,7 @@
           <Unlink class="h-3.5 w-3.5" style="color: var(--color-warning);" />
           <span class="truncate">Unlink from {activeCluster.name}</span>
         </button>
-      {:else if selectedMods.size > 1}
+      {:else if selectedMods.size > 0}
         <div class="h-px my-1 mx-1" style="background-color: color-mix(in srgb, var(--theme-border) 50%, transparent);"></div>
         <button
           type="button"
@@ -513,8 +649,19 @@
           style="color: var(--theme-text-primary);"
         >
           <Link class="h-3.5 w-3.5" style="color: var(--color-info);" />
-          <span>Create Multi-Link...</span>
+          <span>Create New Multi-Link...</span>
         </button>
+        {#if multiLinks.length > 0}
+          <button
+            type="button"
+            onclick={openAddToLinkModalFromSelection}
+            class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded transition text-left cursor-pointer group hover:brightness-110"
+            style="color: var(--theme-text-primary);"
+          >
+            <Plus class="h-3.5 w-3.5" style="color: var(--color-info);" />
+            <span>Add to Existing Link...</span>
+          </button>
+        {/if}
       {/if}
 
       <div class="h-px my-1 mx-1" style="background-color: color-mix(in srgb, var(--theme-border) 50%, transparent);"></div>
@@ -830,8 +977,18 @@
           {#if isMultiLinkExpanded && activeCluster}
             <div class="px-4 py-2 border-t space-y-2 text-xs" style="border-color: color-mix(in srgb, var(--theme-border) 60%, transparent); background-color: color-mix(in srgb, var(--theme-card) 30%, transparent);">
               <div>
-                <span class="text-[10px] font-semibold uppercase tracking-wider" style="color: var(--color-warning);">Multi-Link Cluster: {activeCluster.name}</span>
-                <div class="mt-1 flex flex-wrap gap-1">
+                <div class="flex items-center justify-between mb-1.5">
+                  <span class="text-[10px] font-semibold uppercase tracking-wider" style="color: var(--color-warning);">Multi-Link Cluster: {activeCluster.name}</span>
+                  <div class="flex items-center gap-1">
+                    <button type="button" onclick={(e) => { e.stopPropagation(); promptRenameCluster(activeCluster); }} class="p-1 rounded hover:bg-[var(--theme-surface)] transition-colors cursor-pointer" title="Rename Cluster">
+                      <Pencil class="h-3 w-3" style="color: var(--theme-text-muted);" />
+                    </button>
+                    <button type="button" onclick={(e) => { e.stopPropagation(); promptDissolveCluster(activeCluster); }} class="p-1 rounded hover:bg-[color-mix(in_srgb,var(--color-danger)_15%,transparent)] transition-colors cursor-pointer" title="Dissolve Cluster">
+                      <Trash2 class="h-3 w-3" style="color: var(--color-danger);" />
+                    </button>
+                  </div>
+                </div>
+                <div class="flex flex-wrap gap-1">
                   {#each activeCluster.members as member}
                     <button type="button" onclick={(e) => { e.stopPropagation(); if(onNavigateToMod) onNavigateToMod(member.mod_type === 'archive' ? 'archive' : member.mod_type, member.name); }} class="px-1.5 py-0.2 rounded border text-[10px] font-mono cursor-pointer hover:brightness-125 transition-all" style="background-color: color-mix(in srgb, var(--color-warning) 15%, transparent); border-color: color-mix(in srgb, var(--color-warning) 40%, transparent); color: var(--color-warning);" title="Jump to mod">
                       {member.name}

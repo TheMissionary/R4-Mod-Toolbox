@@ -417,6 +417,8 @@
   async function toggleMod(archive: ArchiveItem) {
     const next = !archive.enabled;
     archive.enabled = next;
+    
+    // Optimistic UI update for folder children
     if (archive.is_delimiter) {
       const startIndex = localArchives.findIndex(a => a.file_name === archive.file_name);
       if (startIndex !== -1) {
@@ -427,23 +429,38 @@
         }
       }
     }
+
     (async () => {
       try {
-        await invoke('toggle_mod_state', { gamePath, modName: archive.file_name, enable: next });
         if (archive.is_delimiter) {
           const startIndex = localArchives.findIndex(a => a.file_name === archive.file_name);
           if (startIndex !== -1) {
             for (let i = startIndex + 1; i < localArchives.length; i++) {
               const child = localArchives[i];
               if (child.is_delimiter) break;
-              await invoke('toggle_mod_state', { gamePath, modName: child.file_name, enable: next });
+              
+              const cluster = getClusterForMod(child.file_name);
+              if (cluster) {
+                await invoke('toggle_multilink_cluster', { gamePath, cluster, enable: next });
+              } else {
+                await invoke('toggle_mod_state', { gamePath, modName: child.file_name, enable: next });
+              }
             }
           }
+        } else {
+          const cluster = getClusterForMod(archive.file_name);
+          if (cluster) {
+            await invoke('toggle_multilink_cluster', { gamePath, cluster, enable: next });
+          } else {
+            await invoke('toggle_mod_state', { gamePath, modName: archive.file_name, enable: next });
+          }
         }
+        
         if (toggleDebounceTimer) clearTimeout(toggleDebounceTimer);
         toggleDebounceTimer = window.setTimeout(() => {
           persistState();
           if (onStateChanged) onStateChanged();
+          if (onScanRequested) onScanRequested();
         }, 600);
       } catch (err) {
         console.error(err);
@@ -672,9 +689,19 @@
     
     if (targetIsDisabled) {
       const modsToDisable = extracted.filter(m => m.enabled);
+      let syncNeeded = false;
       for (const mod of modsToDisable) {
         mod.enabled = false;
-        invoke('toggle_mod_state', { gamePath, modName: mod.file_name, enable: false }).catch(console.error);
+        const cluster = getClusterForMod(mod.file_name);
+        if (cluster) {
+          invoke('toggle_multilink_cluster', { gamePath, cluster, enable: false }).catch(console.error);
+          syncNeeded = true;
+        } else {
+          invoke('toggle_mod_state', { gamePath, modName: mod.file_name, enable: false }).catch(console.error);
+        }
+      }
+      if (syncNeeded && onScanRequested) {
+        setTimeout(() => { if (onScanRequested) onScanRequested(); }, 600);
       }
     }
 
@@ -733,6 +760,35 @@
     closeContextMenu();
   }
 
+  function promptRenameCluster(cluster: MultiLinkCluster) {
+    dialogState = {
+      isOpen: true, title: 'Rename Cluster', message: 'Enter a new name for this Multi-Link cluster:',
+      mode: 'prompt', initialValue: cluster.name, confirmText: 'Rename', isDanger: false,
+      onConfirm: async (newName: string) => {
+        dialogState.isOpen = false;
+        if (!newName.trim() || newName.trim() === cluster.name) return;
+        const idx = multiLinks.findIndex(c => c.id === cluster.id);
+        if (idx !== -1) {
+          multiLinks[idx].name = newName.trim();
+          multiLinks = [...multiLinks];
+          try { await invoke('save_multilinks_config', { clusters: multiLinks }); } catch (e) { console.error(e); }
+        }
+      }
+    };
+  }
+
+  function promptDissolveCluster(cluster: MultiLinkCluster) {
+    dialogState = {
+      isOpen: true, title: 'Dissolve Cluster', message: `Are you sure you want to dissolve the "${cluster.name}" cluster? The mods will remain installed but will no longer toggle together.`,
+      mode: 'confirm', initialValue: '', confirmText: 'Dissolve', isDanger: true,
+      onConfirm: async () => {
+        dialogState.isOpen = false;
+        multiLinks = multiLinks.filter(c => c.id !== cluster.id);
+        try { await invoke('save_multilinks_config', { clusters: multiLinks }); } catch (e) { console.error(e); }
+      }
+    };
+  }
+
   function openContextMenu(event: MouseEvent, target: ArchiveItem | XlItem, targetType: 'archive' | 'xl' | 'unassociated_xl' = 'archive') {
     event.preventDefault();
     event.stopPropagation();
@@ -777,15 +833,28 @@
   async function handleContextMenuToggle() {
     if (!contextMenu.archive) { closeContextMenu(); return; }
     const targetState = !contextMenu.archive.enabled;
+    
     if (!contextMenu.archive.is_delimiter && selectedMods.size > 1 && selectedMods.has(contextMenu.archive.file_name)) {
       const itemsToToggle = localArchives.filter(a => selectedMods.has(a.file_name) && a.enabled !== targetState);
       for (const item of itemsToToggle) { item.enabled = targetState; }
+      
       (async () => {
         for (const item of itemsToToggle) {
-          try { await invoke('toggle_mod_state', { gamePath, modName: item.file_name, enable: targetState }); } catch (err) { console.error(err); }
+          try {
+            const cluster = getClusterForMod(item.file_name);
+            if (cluster) {
+              await invoke('toggle_multilink_cluster', { gamePath, cluster, enable: targetState });
+            } else {
+              await invoke('toggle_mod_state', { gamePath, modName: item.file_name, enable: targetState });
+            }
+          } catch (err) { console.error(err); }
         }
         if (toggleDebounceTimer) clearTimeout(toggleDebounceTimer);
-        toggleDebounceTimer = window.setTimeout(() => { persistState(); if (onStateChanged) onStateChanged(); }, 600);
+        toggleDebounceTimer = window.setTimeout(() => { 
+          persistState(); 
+          if (onStateChanged) onStateChanged(); 
+          if (onScanRequested) onScanRequested();
+        }, 600);
       })();
     } else {
       toggleMod(contextMenu.archive);
@@ -1622,8 +1691,18 @@
                   {#if isMultiLinkExpanded && activeCluster}
                     <div class="px-4 py-2 border-t space-y-2 text-xs" style="border-color: color-mix(in srgb, var(--theme-border) 60%, transparent); background-color: color-mix(in srgb, var(--theme-card) 30%, transparent);">
                       <div>
-                        <span class="text-[10px] font-semibold uppercase tracking-wider" style="color: var(--color-warning);">Multi-Link Cluster: {activeCluster.name}</span>
-                        <div class="mt-1 flex flex-wrap gap-1">
+                        <div class="flex items-center justify-between mb-1.5">
+                          <span class="text-[10px] font-semibold uppercase tracking-wider" style="color: var(--color-warning);">Multi-Link Cluster: {activeCluster.name}</span>
+                          <div class="flex items-center gap-1">
+                            <button type="button" onclick={(e) => { e.stopPropagation(); promptRenameCluster(activeCluster); }} class="p-1 rounded hover:bg-[var(--theme-surface)] transition-colors cursor-pointer" title="Rename Cluster">
+                              <Pencil class="h-3 w-3" style="color: var(--theme-text-muted);" />
+                            </button>
+                            <button type="button" onclick={(e) => { e.stopPropagation(); promptDissolveCluster(activeCluster); }} class="p-1 rounded hover:bg-[color-mix(in_srgb,var(--color-danger)_15%,transparent)] transition-colors cursor-pointer" title="Dissolve Cluster">
+                              <Trash2 class="h-3 w-3" style="color: var(--color-danger);" />
+                            </button>
+                          </div>
+                        </div>
+                        <div class="flex flex-wrap gap-1">
                           {#each activeCluster.members as member}
                             <button type="button" onclick={(e) => { e.stopPropagation(); if(onRouteToHistory) onRouteToHistory(member.name); }} class="px-1.5 py-0.2 rounded border text-[10px] font-mono cursor-pointer hover:brightness-125 transition-all" style="background-color: color-mix(in srgb, var(--color-warning) 15%, transparent); border-color: color-mix(in srgb, var(--color-warning) 40%, transparent); color: var(--color-warning);" title="Jump to mod">
                               {member.name}
