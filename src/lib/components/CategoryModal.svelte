@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { X, Palette, Check, FolderPlus, Pencil } from 'lucide-svelte';
+  import { X, Check, FolderPlus, Pencil, Palette } from 'lucide-svelte';
 
   let {
     isOpen = $bindable(false),
@@ -11,7 +11,7 @@
   }: {
     isOpen: boolean;
     mode: 'create' | 'edit';
-    initialData: { id: string; name: string; color: string };
+    initialData?: { id: string; name: string; color: string };
     onConfirm: (data: { id: string; name: string; color: string }) => void;
     onCancel: () => void;
   } = $props();
@@ -22,14 +22,9 @@
 
   $effect(() => {
     if (isOpen) {
-      name = initialData.name;
+      name = initialData.name || '';
       color = initialData.color || '#06B6D4';
-      tick().then(() => {
-        if (inputEl) {
-          inputEl.focus();
-          inputEl.select();
-        }
-      });
+      tick().then(() => inputEl?.focus());
     }
   });
 
@@ -40,11 +35,8 @@
 
   function handleSubmit() {
     if (name.trim() === '') return;
-    onConfirm({
-      id: initialData.id || crypto.randomUUID(),
-      name: name.trim(),
-      color: color.toUpperCase()
-    });
+    const id = mode === 'create' ? `cat_${Date.now()}` : initialData.id;
+    onConfirm({ id, name: name.trim(), color });
     isOpen = false;
   }
 
@@ -53,7 +45,7 @@
     if (e.key === 'Escape') {
       e.preventDefault();
       handleClose();
-    } else if (e.key === 'Enter') {
+    } else if (e.key === 'Enter' && name.trim() !== '') {
       e.preventDefault();
       handleSubmit();
     }
@@ -62,7 +54,9 @@
   function handleManualHex(e: Event) {
     let val = (e.target as HTMLInputElement).value.trim();
     if (!val.startsWith('#')) val = '#' + val;
-    color = val.toUpperCase();
+    if (/^#[0-9A-Fa-f]{6}$/.test(val)) {
+      color = val.toUpperCase();
+    }
   }
 </script>
 
@@ -78,7 +72,10 @@
       class="w-full max-w-md rounded-xl border shadow-2xl overflow-hidden flex flex-col"
       style="background-color: var(--theme-card); border-color: var(--theme-border);"
       onclick={(e) => e.stopPropagation()}
+      onkeydown={(e) => e.stopPropagation()}
       role="dialog"
+      aria-modal="true"
+      tabindex="-1"
     >
       <!-- Header -->
       <div class="px-5 py-3.5 border-b flex items-center justify-between shrink-0" style="background-color: var(--theme-surface); border-color: var(--theme-border);">
@@ -104,8 +101,9 @@
       <!-- Body -->
       <div class="p-5 space-y-5">
         <div class="space-y-2">
-          <label class="text-xs font-semibold" style="color: var(--theme-text-primary);">Category Name</label>
+          <label for="category-name-input" class="text-xs font-semibold" style="color: var(--theme-text-primary);">Category Name</label>
           <input
+            id="category-name-input"
             bind:this={inputEl}
             type="text"
             bind:value={name}
@@ -142,7 +140,7 @@
             />
 
             <div class="flex-1 flex items-center justify-end">
-              <div 
+              <div
                 class="px-3 py-1 rounded text-[11px] font-bold uppercase tracking-wider border shadow-xs"
                 style="background-color: color-mix(in srgb, {color} 15%, transparent); color: {color}; border-color: color-mix(in srgb, {color} 40%, transparent);"
               >

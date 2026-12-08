@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { X, Search, Link, Plus } from 'lucide-svelte';
+  import { X, Search, Link } from 'lucide-svelte';
   import type { MultiLinkCluster } from '$lib/types';
 
   let {
@@ -16,8 +16,8 @@
   } = $props();
 
   let searchQuery = $state('');
-  let selectedIndex = $state(-1);
   let inputEl = $state<HTMLInputElement | null>(null);
+  let selectedIndex = $state(-1);
 
   let filtered = $derived(
     clusters.filter(c => c.name.toLowerCase().includes(searchQuery.toLowerCase()))
@@ -33,6 +33,7 @@
 
   function handleKeydown(e: KeyboardEvent) {
     if (!isOpen) return;
+    
     if (e.key === 'Escape') {
       e.preventDefault();
       isOpen = false;
@@ -45,7 +46,7 @@
       if (selectedIndex > -1) selectedIndex--;
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (selectedIndex !== -1 && filtered[selectedIndex]) {
+      if (selectedIndex >= 0 && selectedIndex < filtered.length) {
         onConfirm(filtered[selectedIndex].id);
       }
     }
@@ -64,7 +65,10 @@
       class="w-full max-w-md rounded-xl border shadow-2xl overflow-hidden flex flex-col"
       style="background-color: var(--theme-card); border-color: var(--theme-border);"
       onclick={(e) => e.stopPropagation()}
+      onkeydown={(e) => e.stopPropagation()}
       role="dialog"
+      aria-modal="true"
+      tabindex="-1"
     >
       <div class="px-5 py-3.5 border-b flex items-center justify-between" style="background-color: var(--theme-surface); border-color: var(--theme-border);">
         <div class="flex items-center gap-2.5">
@@ -89,6 +93,7 @@
           bind:value={searchQuery}
           oninput={() => selectedIndex = -1}
           placeholder="Search clusters..."
+          aria-label="Search clusters"
           class="w-full pl-9 pr-3 py-2 border rounded text-xs focus:outline-none font-sans"
           style="background-color: var(--theme-surface); border-color: var(--theme-border); color: var(--theme-text-primary);"
         />
@@ -111,7 +116,7 @@
             </span>
           </button>
         {/each}
-        
+
         {#if filtered.length === 0}
           <div class="p-4 text-center text-xs" style="color: var(--theme-text-muted);">
             No clusters match your search.

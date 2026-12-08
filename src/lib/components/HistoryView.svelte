@@ -566,7 +566,9 @@
     class="fixed z-50 w-56 rounded-md border py-1 shadow-2xl shadow-black/90 text-xs select-none backdrop-blur-md"
     style="left: {contextMenu.x}px; top: {contextMenu.y}px; background-color: var(--theme-card); border-color: var(--theme-border);"
     onclick={(e) => e.stopPropagation()}
+    onkeydown={(e) => e.stopPropagation()}
     oncontextmenu={(e) => e.preventDefault()}
+    role="presentation"
   >
     <div class="px-3 py-1.5 border-b flex items-center gap-2" style="border-color: var(--theme-border); background-color: var(--theme-surface);">
       <span class="font-mono text-[11px] font-bold truncate" style="color: var(--theme-text-primary);" title={contextMenu.entry.name}>
@@ -697,7 +699,10 @@
       class="w-full max-w-md rounded-xl border shadow-2xl overflow-hidden flex flex-col"
       style="background-color: var(--theme-card); border-color: var(--theme-border);"
       onclick={(e) => e.stopPropagation()}
+      onkeydown={(e) => e.stopPropagation()}
       role="dialog"
+      aria-modal="true"
+      tabindex="-1"
     >
       <div class="px-5 py-3.5 border-b flex items-center justify-between shrink-0" style="background-color: var(--theme-surface); border-color: var(--theme-border);">
         <div class="flex items-center gap-2.5">
@@ -720,8 +725,9 @@
         </p>
         
         <div class="space-y-2">
-          <label class="text-xs font-semibold" style="color: var(--theme-text-primary);">Cluster Name</label>
+          <label for="cluster-name-input" class="text-xs font-semibold" style="color: var(--theme-text-primary);">Cluster Name</label>
           <input
+            id="cluster-name-input"
             type="text"
             bind:value={linkDraftName}
             placeholder="e.g., My Custom Outfit Cluster"
@@ -731,8 +737,8 @@
         </div>
 
         <div class="space-y-2">
-          <label class="text-xs font-semibold" style="color: var(--theme-text-primary);">Included Mods</label>
-          <div class="max-h-40 overflow-y-auto border rounded p-2 space-y-1" style="background-color: var(--theme-surface); border-color: var(--theme-border);">
+          <label id="included-mods-label" class="text-xs font-semibold" style="color: var(--theme-text-primary);">Included Mods</label>
+          <div aria-labelledby="included-mods-label" class="max-h-40 overflow-y-auto border rounded p-2 space-y-1" style="background-color: var(--theme-surface); border-color: var(--theme-border);">
             {#each linkDraftMembers as member}
               <div class="text-[11px] font-mono truncate flex items-center gap-2" style="color: var(--theme-text-primary);">
                 <div class="h-1.5 w-1.5 rounded-full shrink-0" style="background-color: var(--color-info);"></div>
@@ -768,7 +774,7 @@
   </div>
 {/if}
 
-<div class="flex flex-col h-full select-none p-6" oncontextmenu={(e) => e.preventDefault()}>
+<div class="flex flex-col h-full select-none p-6" oncontextmenu={(e) => e.preventDefault()} role="presentation">
   
   <div class="flex items-center justify-between gap-3 mb-3 shrink-0">
     <div class="flex items-center gap-3 flex-1 max-w-md">
@@ -822,6 +828,7 @@
         <Calendar class="h-3.5 w-3.5" style="color: var(--theme-text-muted);" />
         <select 
           bind:value={dateViewMode} 
+          aria-label="Select date view mode"
           onchange={(e) => {
             const val = e.currentTarget.value;
             localStorage.setItem('cp2077_history_date_view', val);
@@ -863,6 +870,8 @@
         {@const isMultiLinkExpanded = !!expandedMultiLinks[item.name]}
         <div class="flex flex-col">
           <div
+            role="group"
+            aria-label="History item: {item.name}"
             use:registerModNode={item.name}
             onpointerdown={(e) => handlePointerDown(e, item)}
             oncontextmenu={(e) => openContextMenu(e, item)}

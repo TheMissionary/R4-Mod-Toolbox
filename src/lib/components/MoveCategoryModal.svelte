@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { X, Search, Plus, Tag, Trash2 } from 'lucide-svelte';
+  import { X, Search, Tag, Plus, Trash2 } from 'lucide-svelte';
   import type { CategoryLabel } from '$lib/types';
 
   let {
@@ -18,8 +18,8 @@
   } = $props();
 
   let searchQuery = $state('');
-  let selectedIndex = $state(-1);
   let inputEl = $state<HTMLInputElement | null>(null);
+  let selectedIndex = $state(-1);
 
   let filtered = $derived(
     categories.filter(c => c.name.toLowerCase().includes(searchQuery.toLowerCase()))
@@ -35,6 +35,7 @@
 
   function handleKeydown(e: KeyboardEvent) {
     if (!isOpen) return;
+    
     if (e.key === 'Escape') {
       e.preventDefault();
       isOpen = false;
@@ -49,7 +50,7 @@
       e.preventDefault();
       if (selectedIndex === -1) {
         onConfirm('[CREATE_NEW]');
-      } else if (filtered[selectedIndex]) {
+      } else if (selectedIndex >= 0 && selectedIndex < filtered.length) {
         onConfirm(filtered[selectedIndex].id);
       }
     }
@@ -68,7 +69,10 @@
       class="w-full max-w-md rounded-xl border shadow-2xl overflow-hidden flex flex-col"
       style="background-color: var(--theme-card); border-color: var(--theme-border);"
       onclick={(e) => e.stopPropagation()}
+      onkeydown={(e) => e.stopPropagation()}
       role="dialog"
+      aria-modal="true"
+      tabindex="-1"
     >
       <div class="px-5 py-3.5 border-b flex items-center justify-between" style="background-color: var(--theme-surface); border-color: var(--theme-border);">
         <div class="flex items-center gap-2.5">
@@ -142,7 +146,7 @@
             {/if}
           </button>
         {/each}
-        
+
         {#if filtered.length === 0 && searchQuery.trim() !== ''}
           <div class="p-3 text-center text-xs" style="color: var(--theme-text-muted);">
             Press Enter or click above to create this category.

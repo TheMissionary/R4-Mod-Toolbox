@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { X, FolderInput, Search, FolderPlus } from 'lucide-svelte';
+  import { X, Search, FolderInput, FolderPlus } from 'lucide-svelte';
 
   let {
     isOpen = $bindable(false),
@@ -9,17 +9,17 @@
     onCancel
   }: {
     isOpen: boolean;
-    folders: { name: string, file_name: string }[];
-    onConfirm: (fileName: string) => void;
+    folders: { name: string; file_name: string }[];
+    onConfirm: (target: string) => void;
     onCancel: () => void;
   } = $props();
 
   let searchQuery = $state('');
-  let selectedIndex = $state(-2);
   let inputEl = $state<HTMLInputElement | null>(null);
+  let selectedIndex = $state(-2);
 
   let filtered = $derived(
-    folders.filter(c => c.name.toLowerCase().includes(searchQuery.toLowerCase()))
+    folders.filter(f => f.name.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
   $effect(() => {
@@ -32,34 +32,23 @@
 
   function handleKeydown(e: KeyboardEvent) {
     if (!isOpen) return;
+    
     if (e.key === 'Escape') {
       e.preventDefault();
       isOpen = false;
       onCancel();
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      if (selectedIndex === -2) {
-        selectedIndex = -1;
-      } else if (selectedIndex < filtered.length - 1) {
-        selectedIndex++;
-      } else {
-        selectedIndex = -1;
-      }
+      if (selectedIndex < filtered.length - 1) selectedIndex++;
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      if (selectedIndex === -2) {
-        selectedIndex = filtered.length - 1;
-      } else if (selectedIndex > -1) {
-        selectedIndex--;
-      } else {
-        selectedIndex = filtered.length - 1;
-      }
+      if (selectedIndex > -1) selectedIndex--;
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (selectedIndex >= 0 && filtered.length > 0) {
-        onConfirm(filtered[selectedIndex].file_name);
-      } else {
+      if (selectedIndex === -1) {
         onConfirm(`[CREATE_NEW]:${searchQuery}`);
+      } else if (selectedIndex >= 0 && selectedIndex < filtered.length) {
+        onConfirm(filtered[selectedIndex].file_name);
       }
     }
   }
@@ -77,7 +66,10 @@
       class="w-full max-w-md rounded-xl border shadow-2xl overflow-hidden flex flex-col"
       style="background-color: var(--theme-card); border-color: var(--theme-border);"
       onclick={(e) => e.stopPropagation()}
+      onkeydown={(e) => e.stopPropagation()}
       role="dialog"
+      aria-modal="true"
+      tabindex="-1"
     >
       <div class="px-5 py-3.5 border-b flex items-center justify-between" style="background-color: var(--theme-surface); border-color: var(--theme-border);">
         <div class="flex items-center gap-2.5">
@@ -102,6 +94,7 @@
           bind:value={searchQuery}
           oninput={() => selectedIndex = -2}
           placeholder="Search groups..."
+          aria-label="Search groups"
           class="w-full pl-9 pr-3 py-2 border rounded text-xs focus:outline-none"
           style="background-color: var(--theme-surface); border-color: var(--theme-border); color: var(--theme-text-primary);"
         />
@@ -133,7 +126,7 @@
             {cat.name}
           </button>
         {/each}
-        
+
         {#if filtered.length === 0}
           <div class="p-4 text-center text-xs" style="color: var(--theme-text-muted);">No existing groups match your search.</div>
         {/if}

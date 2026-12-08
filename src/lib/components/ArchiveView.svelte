@@ -1090,6 +1090,7 @@
     class="fixed z-50 w-56 rounded-md border py-1 shadow-2xl shadow-black/90 text-xs select-none backdrop-blur-md"
     style="left: {contextMenu.x}px; top: {contextMenu.y}px; background-color: var(--theme-card); border-color: var(--theme-border);"
     onclick={(e) => e.stopPropagation()}
+    onkeydown={(e) => e.stopPropagation()}
     oncontextmenu={(e) => e.preventDefault()}
     role="presentation"
   >
@@ -1287,8 +1288,8 @@
 
 <!-- Delete Group Modal -->
 {#if isDeleteGroupModalOpen}
-  <div class="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 select-none" onclick={() => isDeleteGroupModalOpen = false} role="presentation">
-    <div class="w-full max-w-md rounded-xl border shadow-2xl overflow-hidden flex flex-col" style="background-color: var(--theme-card); border-color: var(--theme-border);" onclick={(e) => e.stopPropagation()} role="dialog">
+  <div class="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 select-none" onclick={() => isDeleteGroupModalOpen = false} onkeydown={(e) => { if (e.key === 'Escape') isDeleteGroupModalOpen = false; }} role="presentation">
+    <div class="w-full max-w-md rounded-xl border shadow-2xl overflow-hidden flex flex-col" style="background-color: var(--theme-card); border-color: var(--theme-border);" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" tabindex="-1">
       <div class="px-5 py-3.5 border-b flex items-center justify-between" style="background-color: var(--theme-surface); border-color: var(--theme-border);">
         <div class="flex items-center gap-2.5">
           <Trash2 class="h-4 w-4" style="color: var(--color-danger);" />
@@ -1334,7 +1335,7 @@
   </div>
 {/if}
 
-<div class="flex flex-col h-full select-none" oncontextmenu={(e) => e.preventDefault()}>
+<div class="flex flex-col h-full select-none" oncontextmenu={(e) => e.preventDefault()} role="presentation">
   
   <!-- Toolbar Header -->
   <div class="flex items-center justify-between gap-4 shrink-0 mb-3">
@@ -1530,10 +1531,13 @@
                 {@const activeCluster = getClusterForMod(archive.file_name)}
 
                 <div
-                  role="group"
+                  role="option"
+                  aria-selected={isSelected}
+                  tabindex="0"
                   aria-label="Archive mod item: {archive.file_name}"
                   use:registerModNode={archive.file_name}
                   onclick={(e) => handleModClick(e, archive)}
+                  onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleModClick(e as any, archive); } }}
                   onpointermove={(e) => onRowPointerMove(e, originalIndex)}
                   onpointerenter={() => globalSelectedPath = archive.path}
                   onpointerleave={() => globalSelectedPath = ''}
@@ -1835,6 +1839,7 @@
               <div class="space-y-0">
                 {#each unassociatedXlFiles as xl (xl.file_name)}
                   <div
+                    role="presentation"
                     oncontextmenu={(e) => openContextMenu(e, xl, 'unassociated_xl')}
                     class="border-b px-2 flex items-center justify-between density-row cursor-context-menu bg-transparent border-[var(--theme-border)] hover:bg-[color-mix(in_srgb,var(--theme-accent)_12%,transparent)]"
                   >

@@ -1,21 +1,21 @@
 <script lang="ts">
+  import { X, Check, AlertTriangle, FolderPlus, Pencil } from 'lucide-svelte';
   import { tick } from 'svelte';
-  import { X, AlertTriangle, FolderPlus, Pencil, Check } from 'lucide-svelte';
 
   let {
     isOpen = $bindable(false),
-    title = 'RED4 Mod Toolbox',
+    title = '',
     message = '',
-    mode = 'prompt',
+    mode = 'confirm',
     initialValue = '',
-    confirmText = 'Confirm',
+    confirmText = 'OK',
     cancelText = 'Cancel',
     isDanger = false,
     onConfirm,
     onCancel
   }: {
     isOpen: boolean;
-    title?: string;
+    title: string;
     message?: string;
     mode?: 'prompt' | 'confirm';
     initialValue?: string;
@@ -23,7 +23,7 @@
     cancelText?: string;
     isDanger?: boolean;
     onConfirm: (val: string) => void;
-    onCancel?: () => void;
+    onCancel: () => void;
   } = $props();
 
   let inputValue = $state('');
@@ -32,23 +32,20 @@
   $effect(() => {
     if (isOpen) {
       inputValue = initialValue;
-      tick().then(() => {
-        if (inputEl) {
-          inputEl.focus();
-          inputEl.select();
-        }
-      });
+      if (mode === 'prompt') {
+        tick().then(() => inputEl?.focus());
+      }
     }
   });
 
   function handleClose() {
     isOpen = false;
-    if (onCancel) onCancel();
+    onCancel();
   }
 
   function handleSubmit() {
-    if (mode === 'prompt' && inputValue.trim() === '') return;
     onConfirm(inputValue);
+    isOpen = false;
   }
 
   function handleKeydown(e: KeyboardEvent) {
@@ -75,6 +72,7 @@
       class="w-full max-w-md rounded-xl border shadow-2xl overflow-hidden flex flex-col"
       style="background-color: var(--theme-card); border-color: var(--theme-border);"
       onclick={(e) => e.stopPropagation()}
+      onkeydown={(e) => e.stopPropagation()}
       role="dialog"
       aria-modal="true"
       tabindex="-1"

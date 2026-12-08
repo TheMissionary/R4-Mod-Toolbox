@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { X, Link2, Search, FileArchive } from 'lucide-svelte';
+  import { X, Search, Link2, FileArchive } from 'lucide-svelte';
 
   let {
     isOpen = $bindable(false),
@@ -11,14 +11,14 @@
   }: {
     isOpen: boolean;
     xlName: string;
-    archives: { name: string, file_name: string }[];
-    onConfirm: (fileName: string) => void;
+    archives: { name: string; file_name: string }[];
+    onConfirm: (target: string) => void;
     onCancel: () => void;
   } = $props();
 
   let searchQuery = $state('');
-  let selectedIndex = $state(0);
   let inputEl = $state<HTMLInputElement | null>(null);
+  let selectedIndex = $state(0);
 
   let filtered = $derived(
     archives.filter(a => a.name.toLowerCase().includes(searchQuery.toLowerCase()))
@@ -34,19 +34,20 @@
 
   function handleKeydown(e: KeyboardEvent) {
     if (!isOpen) return;
+    
     if (e.key === 'Escape') {
       e.preventDefault();
       isOpen = false;
       onCancel();
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      selectedIndex = (selectedIndex + 1) % filtered.length;
+      if (selectedIndex < filtered.length - 1) selectedIndex++;
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      selectedIndex = (selectedIndex - 1 + filtered.length) % filtered.length;
+      if (selectedIndex > 0) selectedIndex--;
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (filtered.length > 0) {
+      if (filtered.length > 0 && selectedIndex >= 0 && selectedIndex < filtered.length) {
         onConfirm(filtered[selectedIndex].file_name);
       }
     }
@@ -65,7 +66,10 @@
       class="w-full max-w-md rounded-xl border shadow-2xl overflow-hidden flex flex-col"
       style="background-color: var(--theme-card); border-color: var(--theme-border);"
       onclick={(e) => e.stopPropagation()}
+      onkeydown={(e) => e.stopPropagation()}
       role="dialog"
+      aria-modal="true"
+      tabindex="-1"
     >
       <div class="px-5 py-3.5 border-b flex items-center justify-between" style="background-color: var(--theme-surface); border-color: var(--theme-border);">
         <div class="flex items-center gap-2.5 min-w-0">
@@ -90,6 +94,7 @@
           bind:value={searchQuery}
           oninput={() => selectedIndex = 0}
           placeholder="Search for parent archive..."
+          aria-label="Search for parent archive"
           class="w-full pl-9 pr-3 py-2 border rounded text-xs focus:outline-none"
           style="background-color: var(--theme-surface); border-color: var(--theme-border); color: var(--theme-text-primary);"
         />

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { X, MessageSquare, Check } from 'lucide-svelte';
+  import { X, Check, MessageSquare } from 'lucide-svelte';
 
   let {
     isOpen = $bindable(false),
@@ -11,7 +11,7 @@
   }: {
     isOpen: boolean;
     modName: string;
-    initialNote: string;
+    initialNote?: string;
     onConfirm: (note: string) => void;
     onCancel: () => void;
   } = $props();
@@ -25,7 +25,7 @@
       tick().then(() => {
         if (textareaEl) {
           textareaEl.focus();
-          textareaEl.setSelectionRange(textareaEl.value.length, textareaEl.value.length);
+          textareaEl.setSelectionRange(noteText.length, noteText.length);
         }
       });
     }
@@ -37,7 +37,7 @@
   }
 
   function handleSubmit() {
-    onConfirm(noteText.trim());
+    onConfirm(noteText);
     isOpen = false;
   }
 
@@ -65,7 +65,10 @@
       class="w-full max-w-lg rounded-xl border shadow-2xl overflow-hidden flex flex-col"
       style="background-color: var(--theme-card); border-color: var(--theme-border);"
       onclick={(e) => e.stopPropagation()}
+      onkeydown={(e) => e.stopPropagation()}
       role="dialog"
+      aria-modal="true"
+      tabindex="-1"
     >
       <div class="px-5 py-3.5 border-b flex items-center justify-between shrink-0" style="background-color: var(--theme-surface); border-color: var(--theme-border);">
         <div class="flex items-center gap-2.5 min-w-0">

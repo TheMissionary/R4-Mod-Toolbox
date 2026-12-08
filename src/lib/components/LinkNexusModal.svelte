@@ -84,7 +84,10 @@
       class="w-full max-w-md rounded-xl border shadow-2xl overflow-hidden flex flex-col"
       style="background-color: var(--theme-card); border-color: var(--theme-border);"
       onclick={(e) => e.stopPropagation()}
+      onkeydown={(e) => e.stopPropagation()}
       role="dialog"
+      aria-modal="true"
+      tabindex="-1"
     >
       <div class="px-5 py-3.5 border-b flex items-center justify-between shrink-0" style="background-color: var(--theme-surface); border-color: var(--theme-border);">
         <div class="flex items-center gap-2.5 min-w-0">
@@ -109,8 +112,9 @@
         </div>
         
         <div class="space-y-2">
-          <label class="text-xs font-semibold" style="color: var(--theme-text-primary);">Nexus URL or Mod ID</label>
+          <label for="nexus-url-input" class="text-xs font-semibold" style="color: var(--theme-text-primary);">Nexus URL or Mod ID</label>
           <input
+            id="nexus-url-input"
             bind:this={inputEl}
             type="text"
             bind:value={inputValue}

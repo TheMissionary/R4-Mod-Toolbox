@@ -672,7 +672,9 @@
     class="fixed z-50 w-56 rounded-md border py-1 shadow-2xl shadow-black/90 text-xs select-none backdrop-blur-md"
     style="left: {contextMenu.x}px; top: {contextMenu.y}px; background-color: var(--theme-card); border-color: var(--theme-border);"
     onclick={(e) => e.stopPropagation()}
+    onkeydown={(e) => e.stopPropagation()}
     oncontextmenu={(e) => e.preventDefault()}
+    role="presentation"
   >
     <div class="px-3 py-1.5 border-b flex items-center gap-2" style="background-color: var(--theme-surface); border-color: var(--theme-border);">
       <FileArchive class="h-3.5 w-3.5 shrink-0" style="color: var(--color-info);" />
@@ -749,7 +751,9 @@
     class="fixed z-50 w-48 rounded-md border py-1 shadow-2xl shadow-black/90 text-xs select-none backdrop-blur-md"
     style="left: {categoryContextMenu.x}px; top: {categoryContextMenu.y}px; background-color: var(--theme-card); border-color: var(--theme-border);"
     onclick={(e) => e.stopPropagation()}
+    onkeydown={(e) => e.stopPropagation()}
     oncontextmenu={(e) => e.preventDefault()}
+    role="presentation"
   >
     <div class="px-3 py-1.5 border-b flex items-center gap-2" style="background-color: var(--theme-surface); border-color: var(--theme-border);">
       <div class="h-2.5 w-2.5 rounded-full shrink-0 shadow-sm" style="background-color: {categoryContextMenu.cat.color};"></div>
@@ -788,10 +792,10 @@
   </div>
 {/if}
 
-<div class="flex h-full gap-4 overflow-hidden select-none" onpointerdown={clearSelection}>
+<div class="flex h-full gap-4 overflow-hidden select-none" onpointerdown={clearSelection} role="presentation">
   
   <!-- Left: Split View (Category Tray & Active Canvas) -->
-  <div class="flex-1 flex flex-col min-w-0 overflow-hidden" onpointerdown={clearSelection}>
+  <div class="flex-1 flex flex-col min-w-0 overflow-hidden" onpointerdown={clearSelection} role="presentation">
     
     <!-- Header Controls -->
     <div class="flex items-center justify-between mb-4 shrink-0">
@@ -807,6 +811,7 @@
           <select
             bind:value={organizerColumns}
             onchange={handleColumnsChange}
+            aria-label="Select number of columns"
             class="py-0.5 px-1 bg-transparent text-[11px] font-semibold focus:outline-none cursor-pointer uppercase tracking-wider"
             style="color: var(--theme-text-primary);"
           >
@@ -823,6 +828,7 @@
           <span class="text-[11px] font-semibold uppercase tracking-wider" style="color: var(--theme-text-primary);">Labels in Load Order</span>
           <button
             type="button"
+            aria-label="Toggle labels in load order"
             onclick={() => {
               showCategoryLabelsInLoadOrder = !showCategoryLabelsInLoadOrder;
               if (onLabelsToggle) onLabelsToggle(showCategoryLabelsInLoadOrder);
@@ -875,7 +881,7 @@
                              organizerColumns === '3' ? 'columns-3' : 
                              'columns-1 lg:columns-2 2xl:columns-3'}
       
-      <div class="shrink-0 max-h-[40%] overflow-y-auto pr-2 pb-4 pt-2 border-b mb-4" style="border-color: color-mix(in srgb, var(--theme-border) 50%, transparent);" onpointerdown={clearSelection}>
+      <div class="shrink-0 max-h-[40%] overflow-y-auto pr-2 pb-4 pt-2 border-b mb-4" style="border-color: color-mix(in srgb, var(--theme-border) 50%, transparent);" onpointerdown={clearSelection} role="presentation">
         <div class="{columnsClass} gap-3">
           {#each activeCategories as cat (cat.id)}
             {@const mods = sortedCategorizedMods.get(cat.id) || []}
@@ -890,6 +896,8 @@
               {/if}
 
               <div
+                role="group"
+                aria-label="Category {cat.name}"
                 class="organizer-category-header group rounded-lg border transition-all duration-300 {activeCategoryDragId === cat.id ? 'opacity-30 border-dashed' : ''} {isHovered ? 'ring-1' : ''} {isExpanded ? 'ring-1 shadow-md' : ''}"
                 data-category-id={cat.id}
                 style="background-color: color-mix(in srgb, {cat.color} {isHovered || isExpanded ? '25%' : '15%'}, transparent); border-color: {isHovered || isExpanded ? cat.color : 'var(--theme-border)'}; {isHovered || isExpanded ? `box-shadow: 0 0 15px color-mix(in srgb, ${cat.color} 40%, transparent);` : ''}"
@@ -903,6 +911,7 @@
                       role="button"
                       tabindex="0"
                       onpointerdown={(e) => handleCategoryPointerDown(e, cat.id)}
+                      onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') e.preventDefault(); }}
                       class="cursor-grab active:cursor-grabbing p-1 rounded transition shrink-0 hover:bg-[var(--theme-surface)]"
                       style="color: var(--theme-text-muted);"
                       title="Drag to reorder category"
@@ -952,7 +961,7 @@
       </div>
 
       <!-- Active Canvas (Bottom Section) -->
-      <div class="flex-1 overflow-y-auto pr-2 pb-4 pt-2" onpointerdown={clearSelection}>
+      <div class="flex-1 overflow-y-auto pr-2 pb-4 pt-2" onpointerdown={clearSelection} role="presentation">
         {#each activeCategories.filter(c => expandedCategories[c.id]) as cat (cat.id)}
           {@const mods = sortedCategorizedMods.get(cat.id) || []}
           <div class="mb-6" data-category-id={cat.id}>
@@ -980,6 +989,8 @@
                     {/if}
 
                     <div
+                      role="group"
+                      aria-label="Mod {mod.file_name}"
                       onpointerdown={(e) => handlePointerDown(e, mod.file_name)}
                       oncontextmenu={(e) => openContextMenu(e, mod.file_name)}
                       ondblclick={() => onShowInLoadOrder && onShowInLoadOrder(mod.file_name)}
@@ -1041,7 +1052,7 @@
         </span>
       </div>
 
-      <div class="flex-1 overflow-y-auto p-3 space-y-4" style="background-color: color-mix(in srgb, var(--theme-bg) 30%, transparent);" onpointerdown={clearSelection}>
+      <div class="flex-1 overflow-y-auto p-3 space-y-4" style="background-color: color-mix(in srgb, var(--theme-bg) 30%, transparent);" onpointerdown={clearSelection} role="presentation">
         
         <!-- Shelved Categories Section -->
         {#if stashedCategories.length > 0}
@@ -1063,6 +1074,7 @@
                       role="button"
                       tabindex="0"
                       onpointerdown={(e) => handleCategoryPointerDown(e, cat.id)}
+                      onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') e.preventDefault(); }}
                       class="cursor-grab active:cursor-grabbing p-1 rounded transition shrink-0 hover:bg-[var(--theme-surface)]"
                       style="color: var(--theme-text-muted);"
                       title="Drag category back to main list"
@@ -1115,12 +1127,14 @@
                   {/if}
 
                   <div
+                    role="group"
+                    aria-label="Mod {mod.file_name}"
                     onpointerdown={(e) => handlePointerDown(e, mod.file_name)}
                     oncontextmenu={(e) => openContextMenu(e, mod.file_name)}
                     ondblclick={() => onShowInLoadOrder && onShowInLoadOrder(mod.file_name)}
                     class="flex items-center justify-between px-2 py-1.5 rounded border transition density-row cursor-pointer 
                       {isSelected ? 'ring-1 z-10 relative' : (isTargetMatch ? 'ring-1' : 'hover:brightness-125')}"
-                    style="{isSelected ? 'background-color: color-mix(in srgb, var(--theme-accent) 15%, transparent); border-color: var(--theme-accent); box-shadow: 0 0 15px color-mix(in srgb, var(--theme-accent) 35%, transparent);' : (isTargetMatch ? 'background-color: color-mix(in srgb, var(--color-info) 20%, transparent); border-color: var(--color-info); box-shadow: 0 0 0 1px var(--color-info);' : 'background-color: var(--theme-surface); border-color: color-mix(in srgb, var(--theme-border) 50%, transparent);')}"
+                    style="{isSelected ? 'background-color: color-mix(in srgb, var(--theme-accent) 15%, transparent); border-color: var(--theme-accent); box-shadow: 0 0 15px color-mix(in srgb, var(--theme-accent) 35%, transparent);' : (isTargetMatch ? 'background-color: color-mix(in srgb, var(--color-info) 20%, transparent); border-color: var(--color-info);box-shadow: 0 0 0 1px var(--color-info);' : 'background-color: var(--theme-surface); border-color: color-mix(in srgb, var(--theme-border) 50%, transparent);')}"
                     data-mod-name={mod.file_name}
                     title="Double-click to locate in Load Order"
                   >

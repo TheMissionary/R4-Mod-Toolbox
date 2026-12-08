@@ -188,12 +188,12 @@
     }
   });
 
-  function formatBytes(bytes: number): string {
-    if (!bytes || bytes === 0) return '0 B';
+  function formatBytes(number: number): string {
+    if (!number || number === 0) return '0 B';
     const k = 1024;
     const sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    const i = Math.floor(Math.log(number) / Math.log(k));
+    return parseFloat((number / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
   }
 
   function getClusterForMod(modName: string): MultiLinkCluster | undefined {
@@ -476,6 +476,7 @@
     style="left: {contextMenu.x}px; top: {contextMenu.y}px; background-color: var(--theme-card); border-color: var(--theme-border);"
     onclick={(e) => e.stopPropagation()}
     oncontextmenu={(e) => e.preventDefault()}
+    role="presentation"
   >
     <div class="px-3 py-1.5 border-b flex items-center justify-between gap-2" style="border-color: var(--theme-border); background-color: var(--theme-surface);">
       <div class="flex items-center gap-1.5 min-w-0 flex-1">
@@ -630,6 +631,8 @@
   {:else if folderContents[parentPath]}
     {#each folderContents[parentPath] as node}
       <div
+        role="group"
+        aria-label="File item: {node.name}"
         oncontextmenu={(e) => openContextMenu(e, node, 'file')}
         onpointerenter={() => globalSelectedPath = node.path}
         onpointerleave={() => globalSelectedPath = ''}
@@ -781,6 +784,8 @@
         {@const isMultiLinkExpanded = !!expandedMultiLinks[tweak.name]}
         <div class="flex flex-col">
           <div
+            role="group"
+            aria-label="R6 Tweak item: {tweak.name}"
             use:registerModNode={tweak.name}
             onclick={() => selectedMod = tweak.name}
             onpointerenter={() => globalSelectedPath = tweak.path}

@@ -26,6 +26,7 @@
   import Red4extView from '$lib/components/Red4extView.svelte';
   import RedscriptView from '$lib/components/RedScriptView.svelte';
   import R6TweaksView from '$lib/components/R6TweaksView.svelte';
+  import UpdatesView from '$lib/components/UpdatesView.svelte';
   import HistoryView from '$lib/components/HistoryView.svelte';
   import SettingsView from '$lib/components/SettingsView.svelte';
   import HelpView from '$lib/components/HelpView.svelte';
@@ -47,10 +48,11 @@
     Power,
     FolderSearch,
     Eye,
-    EyeOff
+    EyeOff,
+    Globe
   } from 'lucide-svelte';
 
-  type TabType = 'archive' | 'cet' | 'red4ext' | 'redscript' | 'r6tweaks' | 'history' | 'settings' | 'help' | 'about';
+  type TabType = 'archive' | 'cet' | 'red4ext' | 'redscript' | 'r6tweaks' | 'updates' | 'history' | 'settings' | 'help' | 'about';
 
   let currentTab = $state<TabType>('archive');
   let customPhotoPath = $state('');
@@ -66,7 +68,8 @@
     cet: false,
     red4ext: false,
     redscript: false,
-    r6tweaks: false
+    r6tweaks: false,
+    updates: false
   });
 
   let dialogState = $state<{
@@ -557,6 +560,24 @@
               <span>R6\Tweaks</span>
             </div>
           </button>
+
+          <div class="h-px my-2 mx-3" style="background-color: color-mix(in srgb, var(--theme-border) 50%, transparent);"></div>
+
+          <button
+            type="button"
+            onclick={() => setTab('updates')}
+            title="Nexus Update Tracker"
+            class="relative w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition cursor-pointer border"
+            style={currentTab === 'updates' ? 'background-color: color-mix(in srgb, var(--theme-card) var(--theme-surface-opacity, 100%), transparent); border-color: var(--theme-border); color: var(--theme-text-primary);' : 'border-color: transparent; color: var(--theme-text-muted);'}
+          >
+            {#if currentTab === 'updates'}
+              <div class="absolute left-0 top-2 bottom-2 w-1 rounded-r-md" style="background-color: var(--theme-accent); box-shadow: var(--theme-neon-shadow, none);"></div>
+            {/if}
+            <div class="flex items-center gap-3">
+              <Globe class="h-4 w-4" style={currentTab === 'updates' ? 'color: var(--color-info);' : ''} />
+              <span>Nexus Updates</span>
+            </div>
+          </button>
         </nav>
       </div>
 
@@ -639,7 +660,7 @@
 
     <HeaderBar {gamePath} {currentTab} {customLaunchPath} {globalSelectedPath} />
 
-    <main class="flex-1 overflow-y-auto relative z-10 {['settings', 'help', 'about', 'history'].includes(currentTab) ? 'p-0' : 'p-6'}">
+    <main class="flex-1 overflow-y-auto relative z-10 {['settings', 'help', 'about', 'history', 'updates'].includes(currentTab) ? 'p-0' : 'p-6'}">
       
       <!-- Persistent Tab Views -->
       <div class={currentTab === 'archive' ? 'h-full' : 'hidden'}>
@@ -726,6 +747,10 @@
       </div>
 
       <!-- Full-Screen Views -->
+      <div class={currentTab === 'updates' ? 'h-full' : 'hidden'}>
+        <UpdatesView />
+      </div>
+
       <div class={currentTab === 'history' ? 'h-full' : 'hidden'}>
         <HistoryView
           {gamePath}

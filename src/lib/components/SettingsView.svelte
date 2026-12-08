@@ -330,7 +330,7 @@
                   class="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider transition cursor-pointer border"
                   style="border-radius: calc(var(--theme-ui-rounding, 0.375rem) - 2px); {draft.mode === 'dark' ? 'background-color: var(--theme-card); color: var(--theme-text-primary); border-color: var(--theme-border);' : 'border-color: transparent; color: var(--theme-text-muted);'}"
                 >
-                  <Moon class="h-3.5 w-3.5" style="{draft.mode === 'dark' ? 'color: var(--theme-accent);' : ''}" />
+                  <Moon class="h-3.5 w-3.5" style={draft.mode === 'dark' ? 'color: var(--theme-accent);' : ''} />
                   <span>Dark</span>
                 </button>
                 <button
@@ -339,7 +339,7 @@
                   class="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider transition cursor-pointer border"
                   style="border-radius: calc(var(--theme-ui-rounding, 0.375rem) - 2px); {draft.mode === 'light' ? 'background-color: var(--theme-card); color: var(--theme-text-primary); border-color: var(--theme-border);' : 'border-color: transparent; color: var(--theme-text-muted);'}"
                 >
-                  <Sun class="h-3.5 w-3.5" style="{draft.mode === 'light' ? 'color: var(--theme-accent);' : ''}" />
+                  <Sun class="h-3.5 w-3.5" style={draft.mode === 'light' ? 'color: var(--theme-accent);' : ''} />
                   <span>Light</span>
                 </button>
               </div>
@@ -357,6 +357,7 @@
                     type="color"
                     value={currentAccentHex}
                     oninput={handleColorWheelChange}
+                    aria-label="Choose accent color"
                     class="absolute -inset-4 h-16 w-20 cursor-pointer bg-transparent"
                     title="Click to choose accent color"
                   />
@@ -437,9 +438,10 @@
             <div class="space-y-2">
               <div class="flex items-center gap-2 text-xs font-semibold" style="color: var(--theme-text-primary);">
                 <FileCode class="h-3.5 w-3.5" style="color: var(--color-info);" />
-                <span>Data Font (Monospace)</span>
+                <label for="font-preset-select">Data Font (Monospace)</label>
               </div>
               <select
+                id="font-preset-select"
                 onchange={handleModsPresetChange}
                 class="w-full px-2 py-1.5 border rounded text-xs focus:outline-none cursor-pointer font-sans"
                 style="background-color: var(--theme-surface); border-color: var(--theme-border); color: var(--theme-text-primary);"
@@ -456,9 +458,10 @@
             <div class="space-y-2">
               <div class="flex items-center gap-2 text-xs font-semibold" style="color: var(--theme-text-primary);">
                 <Layers class="h-3.5 w-3.5" style="color: var(--theme-accent);" />
-                <span>Archive Group Title Bar</span>
+                <label for="group-style-select">Archive Group Title Bar</label>
               </div>
               <select
+                id="group-style-select"
                 onchange={handleGroupStyleChange}
                 class="w-full px-2 py-1.5 border rounded text-xs focus:outline-none cursor-pointer font-sans"
                 style="background-color: var(--theme-surface); border-color: var(--theme-border); color: var(--theme-text-primary);"
@@ -608,6 +611,7 @@
                   </div>
                   <button
                     type="button"
+                    aria-label="Toggle Organizer View"
                     onclick={() => { enableOrganizerView = !enableOrganizerView; markDirty(); }}
                     class="w-9 h-5 rounded-full transition-colors relative p-0.5 shrink-0 cursor-pointer border"
                     style="{enableOrganizerView ? 'background-color: var(--theme-accent); border-color: var(--theme-accent);' : 'background-color: var(--theme-surface); border-color: var(--theme-border);'}"
