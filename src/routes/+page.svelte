@@ -59,9 +59,12 @@
   let customLaunchPath = $state('');
   let enableOrganizerView = $state(false);
   let showCategoryLabelsInLoadOrder = $state(true);
+  let nexusApiKey = $state('');
 
   let heroBannerUrl = $state<string | null>(null);
   let sidebarImageUrl = $state<string | null>(null);
+
+  let targetHelpArticle = $state<string | null>(null);
 
   let hideDisabled = $state<Record<string, boolean>>({
     archive: false,
@@ -219,6 +222,16 @@
     setTimeout(() => { targetHighlightMod = null; }, 500);
   }
 
+  function handleNavigateToSettings() {
+    setTab('settings');
+  }
+
+  function handleNavigateToHelp(articleId: string) {
+    setTab('help');
+    targetHelpArticle = articleId;
+    setTimeout(() => { targetHelpArticle = null; }, 500);
+  }
+
   async function handleOpenPhotos() {
     if (!customPhotoPath) return;
     try {
@@ -325,6 +338,9 @@
       }
       if (config.customLaunchPath) {
         customLaunchPath = config.customLaunchPath;
+      }
+      if (config.nexusApiKey) {
+        nexusApiKey = config.nexusApiKey;
       }
       enableOrganizerView = config.enableOrganizerView || false;
       showCategoryLabelsInLoadOrder = config.showCategoryLabelsInLoadOrder ?? true;
@@ -750,7 +766,7 @@
 
       <!-- Full-Screen Views -->
       <div class={currentTab === 'updates' ? 'h-full' : 'hidden'}>
-        <UpdatesView />
+        <UpdatesView {gamePath} {nexusApiKey} onNavigateToSettings={handleNavigateToSettings} />
       </div>
 
       <div class={currentTab === 'history' ? 'h-full' : 'hidden'}>
@@ -768,6 +784,7 @@
       <div class={currentTab === 'settings' ? 'h-full' : 'hidden'}>
         <SettingsView 
           bind:gamePath 
+          bind:nexusApiKey
           onRefresh={refreshAll} 
           onSettingsSaved={async () => {
             const config = await loadConfigFromDisk();
@@ -776,11 +793,12 @@
             enableOrganizerView = config.enableOrganizerView || false;
             showCategoryLabelsInLoadOrder = config.showCategoryLabelsInLoadOrder ?? true;
           }}
+          onNavigateToHelp={handleNavigateToHelp}
         />
       </div>
 
       <div class={currentTab === 'help' ? 'h-full' : 'hidden'}>
-        <HelpView />
+        <HelpView targetArticle={targetHelpArticle} />
       </div>
 
       <div class={currentTab === 'about' ? 'h-full' : 'hidden'}>

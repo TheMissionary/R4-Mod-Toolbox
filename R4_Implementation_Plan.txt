@@ -1,0 +1,21 @@
+# R4 Mod Manager - Implementation Plan
+
+## Current Status
+Phase 6 (Core Payload Anchor & Action Inbox Architecture) and all associated UX refinements are **COMPLETE**. The `dev` branch is stable, fully synced with the Nexus API, and features silent auto-resolution of mod updates. A baseline backup has been executed and the session handed off to `GAIS-Reference-v46-Nexus-Dev-3`.
+
+---
+
+## Phase 6: Core Payload Anchor & Action Inbox Architecture (COMPLETED)
+* **Rust Backend Anchor Engine:** Implemented `triage_mod_updates` and `get_local_anchor_timestamps` to resolve physical anchor files (`.archive`, `init.lua`, `.dll`, etc.) and extract `max(os_modified, os_created)` in UTC seconds.
+* **Action Inbox Triage UI:** Transformed `UpdatesView.svelte` into an Action Inbox that only displays actionable updates or a clean "Inbox Zero" state.
+* **Directory Watcher Auto-Resolution Loop:** Wired `UpdatesView.svelte` to listen for `directory-changed` events, silently querying local timestamps and auto-resolving updates when users extract new mod files.
+* **UX Refinements:** 
+  * Added direct navigation from the "API Key Missing" banner to the Settings tab.
+  * Authored a comprehensive Knowledge Base article for the Nexus Update Tracker.
+  * Added a Help icon in Settings that auto-expands the new KB article.
+  * Injected the `LinkNexusModal` into the History tab context menu.
+
+---
+
+## Phase 7: Final Polish & v0.46.0 Release Preparation (PENDING)
+* **Objective:** Conduct final end-to-end testing, verify all framework toggles, and prepare the `dev` branch for merging into `main` for the v0.46.0 public release.

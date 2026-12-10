@@ -2,15 +2,17 @@
   import { onMount, untrack, tick } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { revealItemInDir } from '@tauri-apps/plugin-opener';
-  import type { LedgerEntry, ScanResult, MultiLinkCluster } from '$lib/types';
+  import type { LedgerEntry, ScanResult, MultiLinkCluster, NexusLink } from '$lib/types';
+  import { loadConfigFromDisk } from '$lib/theme';
   import {
     FolderSearch, ExternalLink, Copy, Check, Search, X,
     Archive, Cpu, Puzzle, FileCode2, Sliders, Power, ArrowDown, ArrowUp, Clock, ChevronDown,
-    Link, Unlink, MessageSquare, MoreVertical, ChevronRight, Calendar, Plus, Pencil, Trash2
+    Link, Unlink, MessageSquare, MoreVertical, ChevronRight, Calendar, Plus, Pencil, Trash2, Globe
   } from 'lucide-svelte';
   import NoteModal from '$lib/components/NoteModal.svelte';
   import DialogModal from '$lib/components/DialogModal.svelte';
   import AddToMultiLinkModal from '$lib/components/AddToMultiLinkModal.svelte';
+  import LinkNexusModal from '$lib/components/LinkNexusModal.svelte';
 
   let {
     gamePath = '',
@@ -33,6 +35,7 @@
   let recentMods = $state<LedgerEntry[]>([]);
   let multiLinks = $state<MultiLinkCluster[]>([]);
   let notesConfig = $state<Record<string, string>>({});
+  let nexusLinks = $state<Record<string, NexusLink>>({});
   let copiedFeedback = $state(false);
   let searchQuery = $state('');
   
@@ -50,6 +53,9 @@
   let expandedMultiLinks = $state<Record<string, boolean>>({});
   let isNoteModalOpen = $state(false);
   let targetNoteModName = $state('');
+
+  let isNexusLinkModalOpen = $state(false);
+  let targetNexusModName = $state('');
 
   let contextMenu = $state<{
     visible: boolean;
@@ -112,6 +118,7 @@
         loadRecentMods(); 
         loadMultiLinks();
         loadNotes();
+        loadNexusLinks();
       });
     }
   });
@@ -192,6 +199,13 @@
     } catch (err) { console.error(`Failed to load notes: ${err}`); }
   }
 
+  async function loadNexusLinks() {
+    if (!gamePath) return;
+    try {
+      nexusLinks = await invoke<Record<string, NexusLink>>('load_nexus_links');
+    } catch (err) { console.error(`Failed to load nexus links: ${err}`); }
+  }
+
   onMount(() => { 
     newModsHours = 999999;
     const savedDateView = localStorage.getItem('cp2077_history_date_view');
@@ -202,6 +216,7 @@
     loadRecentMods(); 
     loadMultiLinks();
     loadNotes();
+    loadNexusLinks();
   });
 
   function getClusterForMod(modName: string): MultiLinkCluster | undefined {
@@ -289,7 +304,7 @@
     }
 
     const menuWidth = 200;
-    const menuHeight = selectedMods.size > 0 ? 240 : 160;
+    const menuHeight = selectedMods.size > 0 ? 240 : 190;
     const posX = (event.clientX + menuWidth > window.innerWidth) ? (window.innerWidth - menuWidth - 10) : event.clientX;
     const posY = (event.clientY + menuHeight > window.innerHeight) ? (window.innerHeight - menuHeight - 10) : event.clientY;
     contextMenu = { visible: true, x: posX, y: posY, entry };
@@ -375,6 +390,27 @@
       await invoke('save_notes_config', { notes: notesConfig });
     } catch (err) {
       console.error('Failed to save notes:', err);
+    }
+  }
+
+  async function handleNexusLinkConfirm(nexusId: string) {
+    if (!targetNexusModName) return;
+    const modName = targetNexusModName;
+    try {
+      const config = await loadConfigFromDisk();
+      const apiKey = config.nexusApiKey;
+      let baseline = 0;
+      if (apiKey) {
+        const results = await invoke<Record<string, number>>('check_nexus_updates', { apiKey, modIds: [nexusId] });
+        if (results[nexusId]) {
+          baseline = results[nexusId];
+        }
+      }
+      nexusLinks[modName] = { nexus_id: nexusId, baseline_timestamp: baseline };
+      nexusLinks = { ...nexusLinks };
+      await invoke('save_nexus_links', { links: nexusLinks });
+    } catch (err) {
+      console.error('Failed to save Nexus link:', err);
     }
   }
 
@@ -559,6 +595,14 @@
   onCancel={() => isAddToLinkModalOpen = false}
 />
 
+<LinkNexusModal
+  bind:isOpen={isNexusLinkModalOpen}
+  modName={targetNexusModName}
+  initialId={nexusLinks[targetNexusModName]?.nexus_id || ''}
+  onConfirm={handleNexusLinkConfirm}
+  onCancel={() => isNexusLinkModalOpen = false}
+/>
+
 <!-- Context Menu -->
 {#if contextMenu.visible && contextMenu.entry}
   {@const activeCluster = getClusterForMod(contextMenu.entry.name)}
@@ -629,6 +673,20 @@
       >
         <MessageSquare class="h-3.5 w-3.5" style="color: var(--color-warning);" />
         <span>{notesConfig[contextMenu.entry?.name || ''] ? 'Edit Note...' : 'Add Note...'}</span>
+      </button>
+
+      <button
+        type="button"
+        onclick={() => { 
+          targetNexusModName = contextMenu.entry?.name || ''; 
+          closeContextMenu(); 
+          isNexusLinkModalOpen = true; 
+        }}
+        class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded transition text-left cursor-pointer group hover:brightness-110"
+        style="color: var(--theme-text-primary);"
+      >
+        <Globe class="h-3.5 w-3.5" style="color: var(--color-info);" />
+        <span>{nexusLinks[contextMenu.entry?.name || ''] ? 'Edit Nexus Link...' : 'Link to Nexus...'}</span>
       </button>
 
       {#if activeCluster}

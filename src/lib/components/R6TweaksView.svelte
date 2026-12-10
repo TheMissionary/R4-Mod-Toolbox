@@ -987,6 +987,7 @@
 <LinkNexusModal
   bind:isOpen={isNexusLinkModalOpen}
   modName={targetNexusModName}
+  initialId={nexusLinks[targetNexusModName]?.nexus_id || ''}
   onConfirm={handleNexusLinkConfirm}
   onCancel={() => isNexusLinkModalOpen = false}
 />

@@ -210,3 +210,15 @@ export interface NexusLink {
   nexus_id: string;
   baseline_timestamp: number;
 }
+
+export interface ModCheckRequest {
+  mod_name: string;
+  nexus_id: string;
+}
+
+export interface ModUpdateStatus {
+  is_update_available: boolean;
+  nexus_timestamp: number;
+  local_anchor_timestamp: number;
+  anchor_path: string;
+}

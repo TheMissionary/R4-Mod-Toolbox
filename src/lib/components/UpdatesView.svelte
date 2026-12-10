@@ -1,51 +1,101 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
+  import { listen, type UnlistenFn } from '@tauri-apps/api/event';
   import { openUrl } from '@tauri-apps/plugin-opener';
-  import { loadConfigFromDisk } from '$lib/theme';
-  import type { NexusLink } from '$lib/types';
+  import type { NexusLink, ModCheckRequest, ModUpdateStatus } from '$lib/types';
   import { 
     RefreshCw, Globe, CheckCircle2, AlertCircle, Trash2, 
-    ExternalLink, Key, ArrowUpCircle, Info 
+    ExternalLink, Key, ArrowUpCircle, Inbox, FileCode2, Clock
   } from 'lucide-svelte';
   import DialogModal from '$lib/components/DialogModal.svelte';
 
+  let {
+    gamePath = '',
+    nexusApiKey = '',
+    onNavigateToSettings
+  }: {
+    gamePath?: string;
+    nexusApiKey?: string;
+    onNavigateToSettings?: () => void;
+  } = $props();
+
   let nexusLinks = $state<Record<string, NexusLink>>({});
-  let apiKey = $state('');
   let isChecking = $state(false);
+  let hasChecked = $state(false);
   
-  type UpdateStatus = 'idle' | 'checking' | 'available' | 'up_to_date' | 'error';
-  
-  let updateResults = $state<Record<string, { status: UpdateStatus, latest?: number }>>({});
+  type InboxItem = ModUpdateStatus & { status: 'available' | 'resolved' | 'error' };
+  let inbox = $state<Record<string, InboxItem>>({});
 
   let dialogState = $state<{
     isOpen: boolean; title: string; message: string; mode: 'prompt' | 'confirm';
     confirmText: string; isDanger: boolean; onConfirm: () => void;
   }>({ isOpen: false, title: '', message: '', mode: 'confirm', confirmText: 'OK', isDanger: false, onConfirm: () => {} });
 
-  onMount(async () => {
-    await loadData();
+  onMount(() => {
+    let unlisten: UnlistenFn;
+
+    (async () => {
+      await loadData();
+      unlisten = await listen('directory-changed', handleDirectoryChange);
+    })();
+
+    return () => {
+      if (unlisten) unlisten();
+    };
   });
 
   async function loadData() {
     try {
-      const config = await loadConfigFromDisk();
-      apiKey = config.nexusApiKey || '';
       nexusLinks = await invoke<Record<string, NexusLink>>('load_nexus_links');
-      
-      // Initialize status map
-      const newResults: Record<string, { status: UpdateStatus, latest?: number }> = {};
-      for (const modName of Object.keys(nexusLinks)) {
-        newResults[modName] = updateResults[modName] || { status: 'idle' };
-      }
-      updateResults = newResults;
     } catch (err) {
-      console.error('Failed to load update tracker data:', err);
+      console.error('Failed to load nexus links:', err);
+    }
+  }
+
+  async function handleDirectoryChange() {
+    if (!gamePath || Object.keys(inbox).length === 0) return;
+
+    // Only check mods that are currently flagged as 'available'
+    const pendingMods = Object.entries(inbox)
+      .filter(([_, item]) => item.status === 'available')
+      .map(([name, _]) => name);
+
+    if (pendingMods.length === 0) return;
+
+    try {
+      const newTimestamps = await invoke<Record<string, number>>('get_local_anchor_timestamps', {
+        gamePath,
+        modNames: pendingMods
+      });
+
+      let stateChanged = false;
+
+      for (const modName of pendingMods) {
+        const newTs = newTimestamps[modName];
+        const item = inbox[modName];
+        
+        // If the new local timestamp is greater than or equal to the Nexus timestamp, it's resolved!
+        if (newTs && newTs >= item.nexus_timestamp) {
+          nexusLinks[modName].baseline_timestamp = item.nexus_timestamp;
+          inbox[modName].status = 'resolved';
+          inbox[modName].local_anchor_timestamp = newTs;
+          stateChanged = true;
+        }
+      }
+
+      if (stateChanged) {
+        await invoke('save_nexus_links', { links: nexusLinks });
+        nexusLinks = { ...nexusLinks };
+        inbox = { ...inbox };
+      }
+    } catch (err) {
+      console.error('Auto-resolution check failed:', err);
     }
   }
 
   async function checkUpdates() {
-    if (!apiKey) {
+    if (!nexusApiKey) {
       dialogState = {
         isOpen: true,
         title: 'API Key Required',
@@ -58,61 +108,72 @@
       return;
     }
 
+    if (!gamePath) {
+      dialogState = {
+        isOpen: true,
+        title: 'Game Path Required',
+        message: 'A valid Cyberpunk 2077 directory must be configured to resolve physical mod files.',
+        mode: 'confirm',
+        confirmText: 'Understood',
+        isDanger: false,
+        onConfirm: () => { dialogState.isOpen = false; }
+      };
+      return;
+    }
+
     const modNames = Object.keys(nexusLinks);
     if (modNames.length === 0) return;
 
     isChecking = true;
-    
-    // Set all to checking
-    for (const name of modNames) {
-      updateResults[name] = { ...updateResults[name], status: 'checking' };
-    }
-    updateResults = { ...updateResults };
+    inbox = {}; // Clear inbox for fresh check
 
     try {
-      // Extract unique Nexus IDs
-      const uniqueIds = Array.from(new Set(modNames.map(name => nexusLinks[name].nexus_id)));
+      const requests: ModCheckRequest[] = modNames.map(name => ({
+        mod_name: name,
+        nexus_id: nexusLinks[name].nexus_id
+      }));
       
-      const results = await invoke<Record<string, number>>('check_nexus_updates', { 
-        apiKey, 
-        modIds: uniqueIds 
+      const results = await invoke<Record<string, ModUpdateStatus>>('triage_mod_updates', { 
+        gamePath,
+        apiKey: nexusApiKey, 
+        mods: requests 
       });
 
-      for (const name of modNames) {
-        const link = nexusLinks[name];
-        const latestTimestamp = results[link.nexus_id];
-        
-        if (latestTimestamp) {
-          if (latestTimestamp > link.baseline_timestamp) {
-            updateResults[name] = { status: 'available', latest: latestTimestamp };
-          } else {
-            updateResults[name] = { status: 'up_to_date', latest: latestTimestamp };
-          }
-        } else {
-          updateResults[name] = { status: 'error' };
+      const newInbox: Record<string, InboxItem> = {};
+      for (const [modName, status] of Object.entries(results)) {
+        if (status.is_update_available) {
+          newInbox[modName] = { ...status, status: 'available' };
         }
       }
+      inbox = newInbox;
+      hasChecked = true;
     } catch (err) {
-      console.error('Failed to check updates:', err);
-      for (const name of modNames) {
-        updateResults[name] = { status: 'error' };
-      }
+      console.error('Failed to triage updates:', err);
+      dialogState = {
+        isOpen: true,
+        title: 'Update Check Failed',
+        message: 'An error occurred while communicating with the Nexus Mods API. Please check your connection and API key.',
+        mode: 'confirm',
+        confirmText: 'OK',
+        isDanger: true,
+        onConfirm: () => { dialogState.isOpen = false; }
+      };
     } finally {
-      updateResults = { ...updateResults };
       isChecking = false;
     }
   }
 
   async function markAsUpToDate(modName: string) {
-    const result = updateResults[modName];
-    if (!result || !result.latest) return;
+    const item = inbox[modName];
+    if (!item) return;
 
     try {
-      nexusLinks[modName].baseline_timestamp = result.latest;
+      nexusLinks[modName].baseline_timestamp = item.nexus_timestamp;
       await invoke('save_nexus_links', { links: nexusLinks });
       nexusLinks = { ...nexusLinks };
-      updateResults[modName] = { status: 'up_to_date', latest: result.latest };
-      updateResults = { ...updateResults };
+      
+      inbox[modName].status = 'resolved';
+      inbox = { ...inbox };
     } catch (err) {
       console.error('Failed to update baseline timestamp:', err);
     }
@@ -132,8 +193,11 @@
           delete nexusLinks[modName];
           await invoke('save_nexus_links', { links: nexusLinks });
           nexusLinks = { ...nexusLinks };
-          delete updateResults[modName];
-          updateResults = { ...updateResults };
+          
+          if (inbox[modName]) {
+            delete inbox[modName];
+            inbox = { ...inbox };
+          }
         } catch (err) {
           console.error('Failed to unlink mod:', err);
         }
@@ -150,7 +214,14 @@
     }
   }
 
-  let linkedModsList = $derived(Object.entries(nexusLinks).sort((a, b) => a[0].localeCompare(b[0])));
+  function formatEpoch(seconds: number): string {
+    if (!seconds || seconds === 0) return 'Unknown';
+    const d = new Date(seconds * 1000);
+    return d.toLocaleDateString(undefined, { month: 'short', day: '2-digit', year: 'numeric' });
+  }
+
+  let totalLinked = $derived(Object.keys(nexusLinks).length);
+  let inboxList = $derived(Object.entries(inbox).sort((a, b) => a[0].localeCompare(b[0])));
 </script>
 
 <DialogModal
@@ -171,40 +242,49 @@
     <div class="flex items-center justify-between">
       <div>
         <div class="flex items-center gap-2 text-xs font-mono mb-2" style="color: var(--color-info);">
-          <Globe class="h-4 w-4" />
-          <span>NEXUS UPDATE TRACKER</span>
+          <Inbox class="h-4 w-4" />
+          <span>ACTION INBOX</span>
         </div>
-        <h2 class="text-xl font-bold mb-1" style="color: var(--theme-text-primary);">Mod Updates</h2>
+        <h2 class="text-xl font-bold mb-1" style="color: var(--theme-text-primary);">Nexus Updates</h2>
         <p class="text-xs max-w-xl" style="color: var(--theme-text-muted);">
-          Track updates for your linked mods via the Nexus Mods API.
+          Tracking {totalLinked} linked {totalLinked === 1 ? 'mod' : 'mods'}. Updates are verified against physical file timestamps on your disk.
         </p>
       </div>
 
       <button
         type="button"
         onclick={checkUpdates}
-        disabled={isChecking || linkedModsList.length === 0}
+        disabled={isChecking || totalLinked === 0}
         class="flex items-center gap-2 px-5 py-2 rounded font-bold text-xs transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer hover:brightness-110"
         style="background-color: var(--color-info); color: #000000;"
       >
         <RefreshCw class="h-4 w-4 {isChecking ? 'animate-spin' : ''}" />
-        <span>{isChecking ? 'Checking Nexus...' : 'Check for Updates'}</span>
+        <span>{isChecking ? 'Triaging Updates...' : 'Check for Updates'}</span>
       </button>
     </div>
 
-    {#if !apiKey}
-      <div class="mt-4 p-3 rounded-lg border flex items-start gap-3 shadow-sm" style="background-color: color-mix(in srgb, var(--color-warning) 10%, transparent); border-color: color-mix(in srgb, var(--color-warning) 30%, transparent);">
-        <Key class="h-5 w-5 shrink-0 mt-0.5" style="color: var(--color-warning);" />
-        <div class="text-xs leading-relaxed" style="color: var(--theme-text-primary);">
+    {#if !nexusApiKey}
+      <div class="mt-4 p-3 rounded-lg border flex items-center gap-3 shadow-sm" style="background-color: color-mix(in srgb, var(--color-warning) 10%, transparent); border-color: color-mix(in srgb, var(--color-warning) 30%, transparent);">
+        <Key class="h-5 w-5 shrink-0" style="color: var(--color-warning);" />
+        <div class="text-xs leading-relaxed flex-1" style="color: var(--theme-text-primary);">
           <strong style="color: var(--color-warning);">API Key Missing:</strong> You need to provide a Personal API Key in the Settings tab to communicate with Nexus Mods.
         </div>
+        <button
+          type="button"
+          onclick={() => { if (onNavigateToSettings) onNavigateToSettings(); }}
+          class="px-3 py-1.5 rounded border text-[10px] font-bold uppercase tracking-wider transition cursor-pointer shrink-0 hover:brightness-125"
+          style="background-color: color-mix(in srgb, var(--color-warning) 15%, transparent); border-color: color-mix(in srgb, var(--color-warning) 40%, transparent); color: var(--color-warning);"
+        >
+          Go to Settings
+        </button>
       </div>
     {/if}
   </div>
 
-  <!-- List -->
+  <!-- Body -->
   <div class="flex-1 overflow-y-auto p-6">
-    {#if linkedModsList.length === 0}
+    {#if totalLinked === 0}
+      <!-- Empty State: No Links -->
       <div class="flex flex-col items-center justify-center h-full text-center space-y-4 opacity-60">
         <Globe class="h-12 w-12" style="color: var(--theme-text-muted);" />
         <div>
@@ -214,62 +294,101 @@
           </p>
         </div>
       </div>
-    {:else}
+    {:else if !hasChecked && !isChecking}
+      <!-- Empty State: Ready to Check -->
+      <div class="flex flex-col items-center justify-center h-full text-center space-y-4 opacity-80">
+        <Inbox class="h-12 w-12" style="color: var(--theme-text-muted);" />
+        <div>
+          <h3 class="text-sm font-bold" style="color: var(--theme-text-primary);">Inbox Ready</h3>
+          <p class="text-xs mt-1 max-w-sm" style="color: var(--theme-text-muted);">
+            Click "Check for Updates" to compare your local files against the Nexus Mods database.
+          </p>
+        </div>
+      </div>
+    {:else if hasChecked && inboxList.length === 0}
+      <!-- Success State: Inbox Zero -->
+      <div class="flex flex-col items-center justify-center h-full text-center space-y-4">
+        <div class="h-16 w-16 rounded-full flex items-center justify-center" style="background-color: color-mix(in srgb, var(--color-success) 15%, transparent);">
+          <CheckCircle2 class="h-8 w-8" style="color: var(--color-success);" />
+        </div>
+        <div>
+          <h3 class="text-base font-bold" style="color: var(--theme-text-primary);">Inbox Zero</h3>
+          <p class="text-xs mt-1 max-w-sm" style="color: var(--theme-text-muted);">
+            All {totalLinked} linked mods are up to date with Nexus.
+          </p>
+        </div>
+      </div>
+    {:else if inboxList.length > 0}
+      <!-- Action Inbox Table -->
       <div class="rounded-xl border overflow-hidden shadow-sm" style="background-color: var(--theme-card); border-color: var(--theme-border);">
         
         <!-- Table Header -->
-        <div class="grid grid-cols-[1fr_120px_140px_180px] gap-4 px-4 py-2.5 border-b text-[10px] font-bold uppercase tracking-wider" style="background-color: var(--theme-surface); border-color: var(--theme-border); color: var(--theme-text-muted);">
-          <div>Mod Name</div>
-          <div>Nexus ID</div>
+        <div class="grid grid-cols-[1.5fr_1fr_1fr_120px_180px] gap-4 px-4 py-2.5 border-b text-[10px] font-bold uppercase tracking-wider" style="background-color: var(--theme-surface); border-color: var(--theme-border); color: var(--theme-text-muted);">
+          <div>Mod & Anchor File</div>
+          <div>Local File Date</div>
+          <div>Nexus Update Date</div>
           <div>Status</div>
           <div class="text-right">Actions</div>
         </div>
 
         <!-- Table Body -->
         <div class="divide-y" style="border-color: var(--theme-border);">
-          {#each linkedModsList as [modName, link] (modName)}
-            {@const status = updateResults[modName]?.status || 'idle'}
-            <div class="grid grid-cols-[1fr_120px_140px_180px] gap-4 px-4 py-3 items-center transition-colors hover:bg-[var(--theme-surface)]">
+          {#each inboxList as [modName, item] (modName)}
+            {@const link = nexusLinks[modName]}
+            <div class="grid grid-cols-[1.5fr_1fr_1fr_120px_180px] gap-4 px-4 py-3 items-center transition-colors hover:bg-[var(--theme-surface)]">
               
-              <!-- Mod Name -->
-              <div class="font-mono text-xs truncate font-semibold" style="color: var(--theme-text-primary);" title={modName}>
-                {modName}
+              <!-- Mod Name & Anchor -->
+              <div class="min-w-0">
+                <div class="font-mono text-xs font-semibold truncate" style="color: var(--theme-text-primary);" title={modName}>
+                  {modName}
+                </div>
+                <div class="flex items-center gap-1 mt-1 opacity-70" title={item.anchor_path}>
+                  <FileCode2 class="h-3 w-3 shrink-0" style="color: var(--theme-text-muted);" />
+                  <span class="text-[9px] font-mono truncate" style="color: var(--theme-text-muted);">
+                    {item.anchor_path ? item.anchor_path.split('\\').pop() : 'Anchor Missing'}
+                  </span>
+                </div>
               </div>
 
-              <!-- Nexus ID -->
-              <div class="font-mono text-xs" style="color: var(--theme-text-muted);">
-                {link.nexus_id}
+              <!-- Local Date -->
+              <div class="flex items-center gap-1.5">
+                <Clock class="h-3.5 w-3.5" style="color: var(--theme-text-muted);" />
+                <span class="font-mono text-[11px]" style="color: var(--theme-text-muted);">
+                  {formatEpoch(item.local_anchor_timestamp)}
+                </span>
+              </div>
+
+              <!-- Nexus Date -->
+              <div class="flex items-center gap-1.5">
+                <Globe class="h-3.5 w-3.5" style="color: var(--color-info);" />
+                <span class="font-mono text-[11px]" style="color: var(--theme-text-primary);">
+                  {formatEpoch(item.nexus_timestamp)}
+                </span>
               </div>
 
               <!-- Status -->
               <div class="flex items-center gap-1.5">
-                {#if status === 'idle'}
-                  <div class="h-2 w-2 rounded-full" style="background-color: var(--theme-text-muted);"></div>
-                  <span class="text-[11px] font-medium" style="color: var(--theme-text-muted);">Not Checked</span>
-                {:else if status === 'checking'}
-                  <RefreshCw class="h-3.5 w-3.5 animate-spin" style="color: var(--color-info);" />
-                  <span class="text-[11px] font-medium" style="color: var(--color-info);">Checking...</span>
-                {:else if status === 'up_to_date'}
-                  <CheckCircle2 class="h-3.5 w-3.5" style="color: var(--color-success);" />
-                  <span class="text-[11px] font-medium" style="color: var(--color-success);">Up to Date</span>
-                {:else if status === 'available'}
+                {#if item.status === 'available'}
                   <ArrowUpCircle class="h-3.5 w-3.5" style="color: var(--color-warning);" />
                   <span class="text-[11px] font-bold" style="color: var(--color-warning);">Update Available</span>
-                {:else if status === 'error'}
+                {:else if item.status === 'resolved'}
+                  <CheckCircle2 class="h-3.5 w-3.5" style="color: var(--color-success);" />
+                  <span class="text-[11px] font-medium" style="color: var(--color-success);">Resolved</span>
+                {:else}
                   <AlertCircle class="h-3.5 w-3.5" style="color: var(--color-danger);" />
-                  <span class="text-[11px] font-medium" style="color: var(--color-danger);">Check Failed</span>
+                  <span class="text-[11px] font-medium" style="color: var(--color-danger);">Error</span>
                 {/if}
               </div>
 
               <!-- Actions -->
               <div class="flex items-center justify-end gap-2">
-                {#if status === 'available'}
+                {#if item.status === 'available'}
                   <button
                     type="button"
                     onclick={() => markAsUpToDate(modName)}
                     class="px-2 py-1 rounded border text-[10px] font-bold uppercase tracking-wider transition cursor-pointer hover:brightness-125"
                     style="background-color: color-mix(in srgb, var(--color-success) 15%, transparent); border-color: color-mix(in srgb, var(--color-success) 40%, transparent); color: var(--color-success);"
-                    title="Mark as updated to clear the notification"
+                    title="Mark as updated to clear from inbox"
                   >
                     Mark Updated
                   </button>

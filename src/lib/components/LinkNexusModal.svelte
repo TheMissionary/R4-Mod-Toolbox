@@ -5,11 +5,13 @@
   let {
     isOpen = $bindable(false),
     modName = '',
+    initialId = '',
     onConfirm,
     onCancel
   }: {
     isOpen: boolean;
     modName: string;
+    initialId?: string;
     onConfirm: (nexusId: string) => void;
     onCancel: () => void;
   } = $props();
@@ -20,7 +22,7 @@
 
   $effect(() => {
     if (isOpen) {
-      inputValue = '';
+      inputValue = initialId;
       errorMsg = null;
       tick().then(() => inputEl?.focus());
     }

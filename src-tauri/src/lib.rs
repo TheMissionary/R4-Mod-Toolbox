@@ -186,6 +186,20 @@ pub struct NexusLink {
     pub baseline_timestamp: u64,
 }
 
+#[derive(Deserialize, Serialize, Clone, Debug)]
+pub struct ModCheckRequest {
+    pub mod_name: String,
+    pub nexus_id: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct ModUpdateStatus {
+    pub is_update_available: bool,
+    pub nexus_timestamp: u64,
+    pub local_anchor_timestamp: u64,
+    pub anchor_path: String,
+}
+
 fn get_app_config_path() -> PathBuf {
     if let Ok(appdata) = std::env::var("APPDATA") {
         PathBuf::from(appdata).join("r4-mod-toolbox").join("config.json")
@@ -490,18 +504,177 @@ async fn check_nexus_updates(api_key: String, mod_ids: Vec<String>) -> Result<st
         let url = format!("https://api.nexusmods.com/v1/games/cyberpunk2077/mods/{}.json", id);
         let res = client.get(&url)
             .header("apikey", &api_key)
+            .header("User-Agent", "R4-Mod-Manager/0.46.0")
             .header("accept", "application/json")
             .send()
             .await;
 
-        if let Ok(response) = res {
-            if response.status().is_success() {
-                if let Ok(data) = response.json::<NexusModResponse>().await {
-                    results.insert(id, data.updated_timestamp);
+        match res {
+            Ok(response) => {
+                let status = response.status();
+                if status.is_success() {
+                    match response.json::<NexusModResponse>().await {
+                        Ok(data) => {
+                            results.insert(id, data.updated_timestamp);
+                        }
+                        Err(e) => {
+                            warn!("Failed to parse Nexus JSON response for mod {}: {}", id, e);
+                        }
+                    }
+                } else {
+                    error!("Nexus API returned error status for mod {}: HTTP {}", id, status);
                 }
+            }
+            Err(e) => {
+                error!("Network request to Nexus API failed for mod {}: {}", id, e);
             }
         }
     }
+    Ok(results)
+}
+
+fn resolve_anchor(game_path: &Path, mod_name: &str) -> Option<PathBuf> {
+    // 1. Archive
+    let archive_path = game_path.join("archive").join("pc").join("mod").join(mod_name);
+    if archive_path.exists() && archive_path.is_file() {
+        return Some(archive_path);
+    }
+    // 2. CET
+    let cet_dir = game_path.join("bin").join("x64").join("plugins").join("cyber_engine_tweaks").join("mods").join(mod_name);
+    if cet_dir.exists() && cet_dir.is_dir() {
+        let init_lua = cet_dir.join("init.lua");
+        if init_lua.exists() { return Some(init_lua); }
+        return Some(cet_dir); // fallback
+    }
+    // 3. RED4ext
+    let r4e_path = game_path.join("red4ext").join("plugins").join(mod_name);
+    if r4e_path.exists() {
+        if r4e_path.is_file() { return Some(r4e_path); }
+        if let Ok(entries) = fs::read_dir(&r4e_path) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.is_file() && p.extension().map_or(false, |e| e == "dll") {
+                    return Some(p);
+                }
+            }
+        }
+        return Some(r4e_path); // fallback
+    }
+    // 4. Redscript
+    let rs_path = game_path.join("r6").join("scripts").join(mod_name);
+    if rs_path.exists() {
+        if rs_path.is_file() { return Some(rs_path); }
+        if let Ok(entries) = fs::read_dir(&rs_path) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.is_file() && p.extension().map_or(false, |e| e == "reds") {
+                    return Some(p);
+                }
+            }
+        }
+        return Some(rs_path); // fallback
+    }
+    // 5. R6Tweaks
+    let tw_path = game_path.join("r6").join("tweaks").join(mod_name);
+    if tw_path.exists() {
+        if tw_path.is_file() { return Some(tw_path); }
+        if let Ok(entries) = fs::read_dir(&tw_path) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.is_file() && (p.extension().map_or(false, |e| e == "yaml" || e == "tweak")) {
+                    return Some(p);
+                }
+            }
+        }
+        return Some(tw_path); // fallback
+    }
+    None
+}
+
+fn get_anchor_timestamp_secs(path: &Path) -> u64 {
+    let mut c = 0;
+    let mut m = 0;
+    if let Ok(meta) = fs::metadata(path) {
+        if let Ok(created) = meta.created() {
+            c = created.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        }
+        if let Ok(modified) = meta.modified() {
+            m = modified.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        }
+    }
+    c.max(m)
+}
+
+#[tauri::command]
+fn get_local_anchor_timestamps(game_path: String, mod_names: Vec<String>) -> Result<std::collections::HashMap<String, u64>, String> {
+    let mut results = std::collections::HashMap::new();
+    let root = PathBuf::from(&game_path);
+    for name in mod_names {
+        let ts = match resolve_anchor(&root, &name) {
+            Some(p) => get_anchor_timestamp_secs(&p),
+            None => 0,
+        };
+        results.insert(name, ts);
+    }
+    Ok(results)
+}
+
+#[tauri::command]
+async fn triage_mod_updates(
+    game_path: String,
+    api_key: String,
+    mods: Vec<ModCheckRequest>
+) -> Result<std::collections::HashMap<String, ModUpdateStatus>, String> {
+    let client = reqwest::Client::new();
+    let mut results = std::collections::HashMap::new();
+    let root = PathBuf::from(&game_path);
+
+    for req in mods {
+        // 1. Resolve Anchor
+        let anchor_path_buf = resolve_anchor(&root, &req.mod_name);
+        let (local_anchor_timestamp, anchor_path_str) = match anchor_path_buf {
+            Some(p) => (get_anchor_timestamp_secs(&p), p.to_string_lossy().to_string()),
+            None => (0, String::new()),
+        };
+
+        // 2. Fetch Nexus Timestamp
+        let url = format!("https://api.nexusmods.com/v1/games/cyberpunk2077/mods/{}.json", req.nexus_id);
+        let mut nexus_timestamp = 0;
+        
+        let res = client.get(&url)
+            .header("apikey", &api_key)
+            .header("User-Agent", "R4-Mod-Manager/0.46.0")
+            .header("accept", "application/json")
+            .send()
+            .await;
+
+        match res {
+            Ok(response) => {
+                let status = response.status();
+                if status.is_success() {
+                    if let Ok(data) = response.json::<NexusModResponse>().await {
+                        nexus_timestamp = data.updated_timestamp;
+                    }
+                } else {
+                    error!("Nexus API returned error status for mod {}: HTTP {}", req.nexus_id, status);
+                }
+            }
+            Err(e) => {
+                error!("Network request to Nexus API failed for mod {}: {}", req.nexus_id, e);
+            }
+        }
+
+        // 3. Compare
+        let is_update_available = nexus_timestamp > local_anchor_timestamp && local_anchor_timestamp > 0;
+
+        results.insert(req.mod_name, ModUpdateStatus {
+            is_update_available,
+            nexus_timestamp,
+            local_anchor_timestamp,
+            anchor_path: anchor_path_str,
+        });
+    }
+
     Ok(results)
 }
 
@@ -1616,6 +1789,8 @@ pub fn run() {
             load_nexus_links,
             save_nexus_links,
             check_nexus_updates,
+            get_local_anchor_timestamps,
+            triage_mod_updates,
             validate_and_resolve_game_path,
             scan_game_directory,
             get_archive_details,

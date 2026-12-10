@@ -2,14 +2,35 @@
   import { invoke } from '@tauri-apps/api/core';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import { slide } from 'svelte/transition';
+  import { untrack } from 'svelte';
   import {
     HelpCircle, Link2, AlertTriangle, ExternalLink, FolderTree, Cpu,
     ChevronDown, ChevronRight, Star, Code, FolderOpen, Trash2, Check, LayoutGrid, Link,
-    MessageSquare, FileCode
+    MessageSquare, FileCode, Globe, Key
   } from 'lucide-svelte';
+
+  let {
+    targetArticle = null
+  }: {
+    targetArticle?: string | null;
+  } = $props();
 
   let openSection = $state<string | null>(null);
   let clearedFeedback = $state(false);
+
+  $effect(() => {
+    if (targetArticle) {
+      untrack(() => {
+        openSection = targetArticle;
+        setTimeout(() => {
+          const el = document.getElementById(`help-section-${targetArticle}`);
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }, 150);
+      });
+    }
+  });
 
   function toggleSection(section: string) {
     openSection = openSection === section ? null : section;
@@ -58,7 +79,7 @@
     <div class="max-w-4xl space-y-3">
       
       <!-- Accordion 1: Load Order & Groups -->
-      <div class="rounded-xl border overflow-hidden flex flex-col" style="background-color: color-mix(in srgb, var(--theme-surface) 40%, transparent); border-color: var(--theme-border);">
+      <div id="help-section-load_order" class="rounded-xl border overflow-hidden flex flex-col" style="background-color: color-mix(in srgb, var(--theme-surface) 40%, transparent); border-color: var(--theme-border);">
         <button 
           type="button"
           onclick={() => toggleSection('load_order')}
@@ -101,7 +122,7 @@
       </div>
 
       <!-- Accordion 2: Frameworks & Scripts -->
-      <div class="rounded-xl border overflow-hidden flex flex-col" style="background-color: color-mix(in srgb, var(--theme-surface) 40%, transparent); border-color: var(--theme-border);">
+      <div id="help-section-frameworks" class="rounded-xl border overflow-hidden flex flex-col" style="background-color: color-mix(in srgb, var(--theme-surface) 40%, transparent); border-color: var(--theme-border);">
         <button 
           type="button"
           onclick={() => toggleSection('frameworks')}
@@ -146,7 +167,7 @@
       </div>
 
       <!-- Accordion 3: Organizer View -->
-      <div class="rounded-xl border overflow-hidden flex flex-col" style="background-color: color-mix(in srgb, var(--theme-surface) 40%, transparent); border-color: var(--theme-border);">
+      <div id="help-section-organizer" class="rounded-xl border overflow-hidden flex flex-col" style="background-color: color-mix(in srgb, var(--theme-surface) 40%, transparent); border-color: var(--theme-border);">
         <button 
           type="button"
           onclick={() => toggleSection('organizer')}
@@ -185,7 +206,7 @@
       </div>
 
       <!-- Accordion 4: Conflict Resolution -->
-      <div class="rounded-xl border overflow-hidden flex flex-col" style="background-color: color-mix(in srgb, var(--theme-surface) 40%, transparent); border-color: var(--theme-border);">
+      <div id="help-section-conflicts" class="rounded-xl border overflow-hidden flex flex-col" style="background-color: color-mix(in srgb, var(--theme-surface) 40%, transparent); border-color: var(--theme-border);">
         <button 
           type="button"
           onclick={() => toggleSection('conflicts')}
@@ -236,7 +257,7 @@
       </div>
 
       <!-- Accordion 5: Multi-Link System -->
-      <div class="rounded-xl border overflow-hidden flex flex-col" style="background-color: color-mix(in srgb, var(--theme-surface) 40%, transparent); border-color: var(--theme-border);">
+      <div id="help-section-multi_link" class="rounded-xl border overflow-hidden flex flex-col" style="background-color: color-mix(in srgb, var(--theme-surface) 40%, transparent); border-color: var(--theme-border);">
         <button 
           type="button"
           onclick={() => toggleSection('multi_link')}
@@ -274,8 +295,60 @@
         {/if}
       </div>
 
-      <!-- Accordion 6: Notes -->
-      <div class="rounded-xl border overflow-hidden flex flex-col" style="background-color: color-mix(in srgb, var(--theme-surface) 40%, transparent); border-color: var(--theme-border);">
+      <!-- Accordion 6: Nexus Update Tracker & API Key -->
+      <div id="help-section-nexus-updates" class="rounded-xl border overflow-hidden flex flex-col" style="background-color: color-mix(in srgb, var(--theme-surface) 40%, transparent); border-color: var(--theme-border);">
+        <button 
+          type="button"
+          onclick={() => toggleSection('nexus-updates')}
+          class="w-full px-4 py-3 flex items-center justify-between transition-colors cursor-pointer hover:bg-[color-mix(in_srgb,var(--theme-surface)_90%,transparent)]"
+          style="background-color: color-mix(in srgb, var(--theme-surface) 60%, transparent);"
+        >
+          <div class="flex items-center gap-2.5">
+            <Globe class="h-4 w-4" style="color: var(--color-info);" />
+            <h3 class="text-sm font-bold uppercase tracking-wider">Nexus Update Tracker & API Key</h3>
+          </div>
+          {#if openSection === 'nexus-updates'}
+            <ChevronDown class="h-4 w-4" style="color: var(--theme-text-muted);" />
+          {:else}
+            <ChevronRight class="h-4 w-4" style="color: var(--theme-text-muted);" />
+          {/if}
+        </button>
+        
+        {#if openSection === 'nexus-updates'}
+          <div transition:slide={{ duration: 200 }} class="border-t" style="border-color: color-mix(in srgb, var(--theme-border) 60%, transparent); background-color: color-mix(in srgb, var(--theme-bg) 30%, transparent);">
+            <div class="p-5 space-y-4 text-xs leading-relaxed" style="color: var(--theme-text-muted);">
+              <p>
+                R4 Mod Manager features an intelligent Action Inbox that tracks updates for your mods directly from Nexus Mods. It verifies updates by comparing the Nexus database against the physical file timestamps on your hard drive.
+              </p>
+              
+              <div class="p-3 rounded border" style="background-color: color-mix(in srgb, var(--color-info) 10%, transparent); border-color: color-mix(in srgb, var(--color-info) 30%, transparent);">
+                <strong class="block mb-1 flex items-center gap-1.5" style="color: var(--color-info);">
+                  <Key class="h-3.5 w-3.5" />
+                  Personal API Key Required
+                </strong>
+                To use this feature, you must provide a Personal API Key in the Settings tab.
+                <br/><br/>
+                1. Go to <button type="button" onclick={() => handleOpenLink('https://www.nexusmods.com/settings/api-keys')} class="font-mono text-[11px] underline hover:brightness-125 cursor-pointer" style="color: var(--color-info);">https://www.nexusmods.com/settings/api-keys</button><br/>
+                2. Scroll to the <strong>very bottom</strong> of the page to find the "Personal API Key" section.<br/>
+                3. Generate a key, copy it, and paste it into R4's Settings tab.
+              </div>
+
+              <div>
+                <strong class="block mb-1" style="color: var(--theme-text-primary);">How to Link Mods:</strong>
+                Right-click any mod in your load order (or in the History tab) and select <strong>"Link to Nexus..."</strong>. Paste the Nexus URL or the Mod ID.
+              </div>
+
+              <div>
+                <strong class="block mb-1" style="color: var(--theme-text-primary);">Best Practice: Link Only One File Per Mod</strong>
+                Many mods contain multiple files (e.g., an <span class="font-mono" style="color: var(--theme-text-primary);">.archive</span> and a CET folder). To avoid redundant notifications in your Action Inbox, <strong>only link one primary file</strong> per mod to Nexus. When you update the mod, that single file's timestamp will update, and the inbox will automatically resolve.
+              </div>
+            </div>
+          </div>
+        {/if}
+      </div>
+
+      <!-- Accordion 7: Notes -->
+      <div id="help-section-notes" class="rounded-xl border overflow-hidden flex flex-col" style="background-color: color-mix(in srgb, var(--theme-surface) 40%, transparent); border-color: var(--theme-border);">
         <button 
           type="button"
           onclick={() => toggleSection('notes')}
@@ -288,7 +361,7 @@
           </div>
           {#if openSection === 'notes'}
             <ChevronDown class="h-4 w-4" style="color: var(--theme-text-muted);" />
-          {:else}
+          else
             <ChevronRight class="h-4 w-4" style="color: var(--theme-text-muted);" />
           {/if}
         </button>
@@ -313,8 +386,8 @@
         {/if}
       </div>
 
-      <!-- Accordion 7: XL Linking -->
-      <div class="rounded-xl border overflow-hidden flex flex-col" style="background-color: color-mix(in srgb, var(--theme-surface) 40%, transparent); border-color: var(--theme-border);">
+      <!-- Accordion 8: XL Linking -->
+      <div id="help-section-xl_linking" class="rounded-xl border overflow-hidden flex flex-col" style="background-color: color-mix(in srgb, var(--theme-surface) 40%, transparent); border-color: var(--theme-border);">
         <button 
           type="button"
           onclick={() => toggleSection('xl_linking')}
@@ -351,8 +424,8 @@
         {/if}
       </div>
 
-      <!-- Accordion 8: Support & Feedback -->
-      <div class="rounded-xl border overflow-hidden flex flex-col" style="background-color: color-mix(in srgb, var(--theme-surface) 40%, transparent); border-color: var(--theme-border);">
+      <!-- Accordion 9: Support & Feedback -->
+      <div id="help-section-support" class="rounded-xl border overflow-hidden flex flex-col" style="background-color: color-mix(in srgb, var(--theme-surface) 40%, transparent); border-color: var(--theme-border);">
         <button 
           type="button"
           onclick={() => toggleSection('support')}

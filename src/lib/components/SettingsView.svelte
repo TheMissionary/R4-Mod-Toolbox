@@ -15,18 +15,22 @@
   } from '$lib/theme';
   import {
     RotateCcw, Check, Settings, Sun, Moon, Sparkles, Palette, FolderSearch,
-    ChevronDown, ChevronRight, Wrench, GripVertical, Folder, FileCode, LayoutGrid, FileText, Image as ImageIcon, X, Download, Layers, AlignLeft, Key
+    ChevronDown, ChevronRight, Wrench, GripVertical, Folder, FileCode, LayoutGrid, FileText, Image as ImageIcon, X, Download, Layers, AlignLeft, Key, CheckCircle2, Pencil, Trash2, HelpCircle
   } from 'lucide-svelte';
   import DialogModal from './DialogModal.svelte';
 
   let { 
     gamePath = $bindable(''),
+    nexusApiKey = $bindable(''),
     onRefresh,
-    onSettingsSaved
+    onSettingsSaved,
+    onNavigateToHelp
   }: { 
     gamePath?: string;
+    nexusApiKey?: string;
     onRefresh?: () => void;
     onSettingsSaved?: () => void;
+    onNavigateToHelp?: (articleId: string) => void;
   } = $props();
 
   let draft = $state<ThemeSettings>(loadThemeSettings());
@@ -36,8 +40,8 @@
   let customPhotoPath = $state('');
   let customLaunchPath = $state('');
   let enableOrganizerView = $state(false);
-  let nexusApiKey = $state('');
   let isDirty = $state(false);
+  let isEditingApiKey = $state(false);
   
   let showAdvancedIntegrations = $state(false);
   let isExporting = $state(false);
@@ -75,7 +79,6 @@
       customPhotoPath = config.customPhotoPath || '';
       customLaunchPath = config.customLaunchPath || '';
       enableOrganizerView = config.enableOrganizerView || false;
-      nexusApiKey = config.nexusApiKey || '';
     });
   });
 
@@ -257,6 +260,7 @@
     customLaunchPath = '';
     enableOrganizerView = false;
     nexusApiKey = '';
+    isEditingApiKey = false;
     markDirty();
   }
 
@@ -274,6 +278,7 @@
       config.nexusApiKey = nexusApiKey.trim();
       await saveConfigToDisk(config);
       isDirty = false;
+      isEditingApiKey = false;
       window.dispatchEvent(new CustomEvent('theme-updated'));
       if (onSettingsSaved) onSettingsSaved();
     } catch (err) { console.error(err); }
@@ -559,23 +564,56 @@
 
         <!-- Nexus Mods Integration -->
         <div class="rounded-xl border flex flex-col h-fit overflow-hidden" style="background-color: var(--theme-card); border-color: var(--theme-border);">
-          <div class="px-4 py-3 border-b flex items-center gap-2.5" style="background-color: var(--theme-surface); border-color: var(--theme-border);">
-            <Key class="h-4 w-4" style="color: var(--color-info);" />
-            <h3 class="text-sm font-bold uppercase tracking-wider" style="color: var(--theme-text-primary);">Nexus Mods Integration</h3>
+          <div class="px-4 py-3 border-b flex items-center justify-between gap-2.5" style="background-color: var(--theme-surface); border-color: var(--theme-border);">
+            <div class="flex items-center gap-2.5">
+              <Key class="h-4 w-4" style="color: var(--color-info);" />
+              <h3 class="text-sm font-bold uppercase tracking-wider" style="color: var(--theme-text-primary);">Nexus Mods Integration</h3>
+            </div>
+            <button
+              type="button"
+              onclick={() => { if (onNavigateToHelp) onNavigateToHelp('nexus-updates'); }}
+              class="p-1 rounded transition cursor-pointer hover:bg-[var(--theme-bg)]"
+              style="color: var(--color-info);"
+              title="Help with Nexus Updates"
+            >
+              <HelpCircle class="h-4 w-4" />
+            </button>
           </div>
           <div class="p-5 space-y-2">
             <p class="text-[11px] leading-tight" style="color: var(--theme-text-muted);">
               Enter your Personal API Key to enable update tracking. You can generate this in your Nexus Mods account settings.
             </p>
             <div class="flex items-center gap-2 pt-1">
-              <input
-                type="password"
-                bind:value={nexusApiKey}
-                oninput={markDirty}
-                placeholder="Paste your Personal API Key here..."
-                class="flex-1 px-3 py-1.5 border rounded text-xs focus:outline-none font-mono"
-                style="background-color: var(--theme-surface); border-color: var(--theme-border); color: var(--theme-text-primary);"
-              />
+              {#if nexusApiKey && !isEditingApiKey}
+                <div class="flex-1 flex items-center justify-between px-3 py-1.5 border rounded" style="background-color: color-mix(in srgb, var(--color-success) 10%, transparent); border-color: color-mix(in srgb, var(--color-success) 30%, transparent);">
+                  <div class="flex items-center gap-2">
+                    <CheckCircle2 class="h-4 w-4" style="color: var(--color-success);" />
+                    <span class="text-xs font-bold tracking-wider uppercase" style="color: var(--color-success);">API Key Configured</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button type="button" onclick={() => isEditingApiKey = true} class="p-1 rounded transition cursor-pointer hover:bg-[var(--theme-surface)]" style="color: var(--theme-text-primary);" title="Edit API Key">
+                      <Pencil class="h-3.5 w-3.5" />
+                    </button>
+                    <button type="button" onclick={() => { nexusApiKey = ''; isEditingApiKey = true; markDirty(); }} class="p-1 rounded transition cursor-pointer hover:bg-[color-mix(in_srgb,var(--color-danger)_15%,transparent)]" style="color: var(--color-danger);" title="Clear API Key">
+                      <Trash2 class="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              {:else}
+                <input
+                  type="password"
+                  bind:value={nexusApiKey}
+                  oninput={markDirty}
+                  placeholder="Paste your Personal API Key here..."
+                  class="flex-1 px-3 py-1.5 border rounded text-xs focus:outline-none font-mono"
+                  style="background-color: var(--theme-surface); border-color: var(--theme-border); color: var(--theme-text-primary);"
+                />
+                {#if nexusApiKey && isEditingApiKey}
+                  <button type="button" onclick={() => isEditingApiKey = false} class="px-3 py-1.5 rounded border text-xs font-semibold transition cursor-pointer hover:brightness-125" style="background-color: var(--theme-surface); border-color: var(--theme-border); color: var(--theme-text-primary);">
+                    Cancel
+                  </button>
+                {/if}
+              {/if}
             </div>
           </div>
         </div>
